@@ -1,6 +1,6 @@
 'use strict';
 // Registry and event wiring for the newer features.
-const files = ['link', 'recap', 'staff', 'moderation', 'community', 'server', 'counting', 'extra', 'help'];
+const files = ['link', 'recap', 'staff', 'moderation', 'community', 'server', 'counting', 'extra', 'purchase', 'help'];
 let commands;
 let customModules;
 // Your own features: every .js file in src/custom (not starting with _) is loaded. A broken file is skipped, it never stops the bot.
@@ -44,6 +44,12 @@ async function handleInteraction(client, interaction) {
   if (interaction.isButton() && interaction.customId.startsWith('ob:restore:')) {
     await require('./server').restoreButton(interaction);
     return true;
+  }
+  if (interaction.isButton() && interaction.customId.startsWith('ob:ack:')) return true; // answered by the command that sent it
+  if (interaction.isAutocomplete()) {
+    const ac = get(interaction.commandName);
+    if (ac?.autocomplete) { await ac.autocomplete(interaction); return true; }
+    return false;
   }
   if (!interaction.isChatInputCommand()) return false;
   const command = get(interaction.commandName);

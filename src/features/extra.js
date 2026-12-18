@@ -266,25 +266,53 @@ async function refresh(interaction) {
 
 // /messages and /xpadmin use the XP add-on's records
 const levels = (client, guildId, userId) => client.legacyAddons?.getLevelRecord(guildId, userId);
+// Asks the admin to confirm before something affects every member. Returns true when confirmed.
+async function confirm(interaction, text) {
+  const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('ob:ack:yes').setLabel('Confirm').setStyle(ButtonStyle.Danger),
+    new ButtonBuilder().setCustomId('ob:ack:no').setLabel('Cancel').setStyle(ButtonStyle.Secondary));
+  const msg = await interaction.reply({ content: `⚠️ ${text}`, components: [row], flags: 64, withResponse: true }).then(r => r.resource?.message || r);
+  try {
+    const click = await msg.awaitMessageComponent({ filter: i => i.user.id === interaction.user.id, time: 30_000 });
+    await click.update({ components: [] });
+    return click.customId === 'ob:ack:yes';
+  } catch { await interaction.editReply({ content: '⌛ Timed out, nothing changed.', components: [] }).catch(() => {}); return false; }
+}
+
+// Shared by /messages and /xpadmin: add, remove, set or reset one field for one member or for everyone.
+async function adjust(interaction, client, field, label) {
+  const add = client.legacyAddons; if (!add) return fail(interaction, 'The XP add-on is off.');
+  const sub = interaction.options.getSubcommand(); const all = interaction.options.getBoolean('all');
+  const n = interaction.options.getInteger('amount') || 0;
+  const apply = rec => { const v = Number(rec[field]) || 0; rec[field] = sub === 'add' ? v + n : sub === 'remove' ? Math.max(0, v - n) : sub === 'set' ? n : 0; };
+  const verb = { add: `add ${n} ${label} to`, remove: `remove ${n} ${label} from`, set: `set ${label} to ${n} for`, reset: `reset ${label} for` }[sub];
+  if (all) {
+    const ok = await confirm(interaction, `This will ${verb} **everyone** who has a record in this server. It cannot be undone.`);
+    if (!ok) return interaction.deferred || interaction.replied ? interaction.editReply({ content: 'Cancelled.', components: [] }).catch(() => {}) : null;
+    const g = add.levels[interaction.guildId] || {};
+    let count = 0; for (const rec of Object.values(g)) { apply(rec); count++; }
+    await add.files.levels.save();
+    return interaction.editReply({ content: `✅ Updated ${label} for ${count} member(s).`, components: [] });
+  }
+  const u = interaction.options.getUser('user');
+  if (!u) return fail(interaction, 'Pick a user, or set all to true.');
+  const rec = levels(client, interaction.guildId, u.id); apply(rec);
+  await add.files.levels.save();
+  return say(interaction, field === 'xp' ? `✅ ${u.username} now has ${rec.xp} XP (level ${add.getLevel(rec.xp).level}).` : `✅ ${u.username} now has ${rec.messages} messages.`);
+}
 async function messages(interaction, client) {
   const add = client.legacyAddons; if (!add) return fail(interaction, 'The XP add-on is off.');
-  const sub = interaction.options.getSubcommand(); const u = interaction.options.getUser('user') || interaction.user;
-  const rec = levels(client, interaction.guildId, u.id);
-  if (sub === 'view') return pub(interaction, { embeds: [card(`Messages - ${u.username}`, { stats: [['Messages', Number(rec.messages || 0).toLocaleString('en-US')]] }).setThumbnail(u.displayAvatarURL())] });
+  const sub = interaction.options.getSubcommand();
+  if (sub === 'view') {
+    const u = interaction.options.getUser('user') || interaction.user; const rec = levels(client, interaction.guildId, u.id);
+    return pub(interaction, { embeds: [card(`Messages - ${u.username}`, { stats: [['Messages', Number(rec.messages || 0).toLocaleString('en-US')]] }).setThumbnail(u.displayAvatarURL())] });
+  }
   if (!admin(interaction.member)) return fail(interaction, 'Administrator only.');
-  const n = interaction.options.getInteger('amount');
-  if (sub === 'set') rec.messages = n; else if (sub === 'remove') rec.messages = Math.max(0, (rec.messages || 0) - n); else rec.messages = 0;
-  await add.files.levels.save(); return say(interaction, `✅ ${u.username} now has ${rec.messages} messages.`);
+  return adjust(interaction, client, 'messages', 'messages');
 }
 const messageBoard = (i, client) => client.legacyAddons ? client.legacyAddons.levelBoard(i, 'messages', '💬 Message Leaderboard', 'messages') : fail(i, 'The XP add-on is off.');
-async function xpadmin(interaction, client) {
-  const add = client.legacyAddons; if (!add) return fail(interaction, 'The XP add-on is off.');
-  const sub = interaction.options.getSubcommand();
-  if (sub === 'reset-server') { add.levels[interaction.guildId] = {}; await add.files.levels.save(); return say(interaction, '✅ Reset all XP in this server.'); }
-  const u = interaction.options.getUser('user'); const rec = levels(client, interaction.guildId, u.id); const n = interaction.options.getInteger('amount') || 0;
-  if (sub === 'add') rec.xp = (rec.xp || 0) + n; else if (sub === 'remove') rec.xp = Math.max(0, (rec.xp || 0) - n); else if (sub === 'set') rec.xp = n; else rec.xp = 0;
-  await add.files.levels.save(); return say(interaction, `✅ ${u.username} now has ${rec.xp} XP (level ${add.getLevel(rec.xp).level}).`);
-}
+const xpadmin = (interaction, client) => adjust(interaction, client, 'xp', 'XP');
 
 // /signup: teams of 1 to 4 players. The person registering is player 1 (required); players 2-4 are optional.
 const MC = /^[A-Za-z0-9_]{1,16}$/;
@@ -345,14 +373,13 @@ const commands = [
   c('Community', make('boosters', "Show who's boosting the server"), boosters),
   c('Community', make('setbirthday', 'Set your birthday (MM-DD, no year)').addStringOption(o => opt(o, 'date', 'e.g. 04-15')), setbirthday),
   c('Community', make('media', 'Ping the media role in the media channel').addBooleanOption(o => opt(o, 'reset', 'Clear the cooldown (staff)', false)), media),
-  c('Community', (() => { const b = make('messages', 'View message counts'); sub(b, 'view', 'Show a user\'s message count', s => s.addUserOption(o => opt(o, 'user', 'User', false)));
-    sub(b, 'set', 'Set a count (admin)', s => { s.addUserOption(o => opt(o, 'user', 'User')); s.addIntegerOption(o => opt(o, 'amount', 'Count').setMinValue(0)); });
-    sub(b, 'remove', 'Remove from a count (admin)', s => { s.addUserOption(o => opt(o, 'user', 'User')); s.addIntegerOption(o => opt(o, 'amount', 'Amount').setMinValue(1)); });
-    sub(b, 'reset', 'Reset a count (admin)', s => s.addUserOption(o => opt(o, 'user', 'User'))); return b; })(), messages),
+  c('Community', (() => { const b = make('messages', 'View or manage message counts'); sub(b, 'view', "Show a user's message count", s => s.addUserOption(o => opt(o, 'user', 'User', false)));
+    const mod = (name, desc, amount) => sub(b, name, desc, s => { s.addUserOption(o => opt(o, 'user', 'User (leave empty with all)', false)); if (amount) s.addIntegerOption(o => opt(o, 'amount', 'Amount').setMinValue(0)); s.addBooleanOption(o => opt(o, 'all', 'Apply to everyone (asks for confirmation)', false)); });
+    mod('add', 'Add to a message count (admin)', true); mod('remove', 'Remove from a message count (admin)', true); mod('set', 'Set a message count (admin)', true); mod('reset', 'Reset a message count (admin)', false); return b; })(), messages),
   c('Community', make('message-leaderboard', 'Show the top 10 members by message count'), messageBoard),
   c('Community', (() => { const b = make('xpadmin', 'Manage XP').setDefaultMemberPermissions(P.Administrator);
-    for (const a of ['add', 'remove', 'set']) sub(b, a, `${a} XP`, s => { s.addUserOption(o => opt(o, 'user', 'User')); s.addIntegerOption(o => opt(o, 'amount', 'XP').setMinValue(0)); });
-    sub(b, 'reset', 'Reset a user\'s XP', s => s.addUserOption(o => opt(o, 'user', 'User'))); sub(b, 'reset-server', 'Reset XP for everyone'); return b; })(), xpadmin, adminOnly),
+    const mod = (name, desc, amount) => sub(b, name, desc, s => { s.addUserOption(o => opt(o, 'user', 'User (leave empty with all)', false)); if (amount) s.addIntegerOption(o => opt(o, 'amount', 'XP').setMinValue(0)); s.addBooleanOption(o => opt(o, 'all', 'Apply to everyone (asks for confirmation)', false)); });
+    mod('add', 'Add XP', true); mod('remove', 'Remove XP', true); mod('set', 'Set XP', true); mod('reset', 'Reset XP', false); return b; })(), xpadmin, adminOnly),
   c('Community', (() => { const b = make('signup', 'Tournament registration'); sub(b, 'register', 'Register your team (1 to 4 players)', s => { s.addStringOption(o => opt(o, 'username', 'Your Minecraft username')); for (let n = 2; n <= 4; n++) { s.addUserOption(o => opt(o, `member${n}`, `Player ${n} (optional)`, false)); s.addStringOption(o => opt(o, `username${n}`, `Player ${n} Minecraft username`, false)); } });
     sub(b, 'list', 'List registrations (staff)'); sub(b, 'remove', "Remove a user's team (staff)", s => s.addUserOption(o => opt(o, 'user', 'Any team member')));
     for (const a of ['close', 'open', 'reset']) sub(b, a, `${a === 'reset' ? 'Delete all registrations' : `${a} signups`} (staff)`); return b; })(),

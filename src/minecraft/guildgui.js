@@ -94,7 +94,11 @@ const signature = d => JSON.stringify(d.items.map(i => [i.slot, i.name, i.lore.j
 
 // Opens /g, clicks Guild Tree (scrolling down until it stops, then up), Guild Shop and Guild Alchemist,
 // and returns everything it saw as plain data. Reads only: the only clicks are the menu and scroll buttons.
-async function dumpPurchaseMenus(bot) {
+let chain = Promise.resolve();
+// Runs menu work one at a time so two commands never fight over the same in-game window.
+function withLock(fn) { const run = chain.then(fn, fn); chain = run.catch(() => {}); return run; }
+const dumpPurchaseMenus = bot => withLock(() => dumpPurchaseMenusNow(bot));
+async function dumpPurchaseMenusNow(bot) {
   if (!bot?.entity) throw new Error('The Minecraft bot is not logged in.');
   const out = [];
   const openMenu = async () => {
@@ -118,9 +122,12 @@ async function dumpPurchaseMenus(bot) {
     if (signature(d) === signature(last)) { out.push({ label: `Guild Tree: scroll down ${n} changed nothing (bottom reached)`, title: d.title, items: [] }); break; }
     out.push(d); last = d;
   }
-  for (let n = 1; n <= 3; n++) {
+  last = out[out.length - 1].items.length ? out[out.length - 1] : last;
+  for (let n = 1; n <= 8; n++) { // up until the page stops changing (the top)
     win = await click(slot('treeScrollUpSlot'), 900);
-    out.push(dumpWindow(win, `Guild Tree after scroll up ${n}`));
+    const d = dumpWindow(win, `Guild Tree after scroll up ${n}`);
+    if (signature(d) === signature(last)) break;
+    out.push(d); last = d;
   }
 
   await openMenu();
@@ -134,4 +141,4 @@ async function dumpPurchaseMenus(bot) {
   return out;
 }
 
-module.exports = { DEFAULTS, slot, test, dumpPurchaseMenus };
+module.exports = { DEFAULTS, slot, test, dumpPurchaseMenus, withLock };
