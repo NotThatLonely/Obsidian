@@ -177,7 +177,7 @@ module.exports = {
     "onlineName": "🟢 Online: {count}"
   },
   "colors": {
-    "primary": "#5865F2",
+    "primary": "#7A8599",
     "success": "#57F287",
     "warning": "#FEE75C",
     "danger": "#ED4245",

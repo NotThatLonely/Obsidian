@@ -10,7 +10,7 @@ function setupLogs(client) {
 
   const enabled = key => process.env[key] === 'true';
 
-  async function log(title, description, color = 0x5865F2) {
+  async function log(title, description, color = 0x7A8599) {
     try {
       const channel = await client.channels.fetch(channelId);
 

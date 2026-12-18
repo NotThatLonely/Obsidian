@@ -13,7 +13,7 @@ const {
 const COLORS = {
   success: 0x57F287,
   danger: 0xED4245,
-  info: 0x5865F2,
+  info: 0x7A8599,
   gold: 0xFEE75C,
   purple: 0x9B59B6,
   cyan: 0x00B0F4

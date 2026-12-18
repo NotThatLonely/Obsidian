@@ -530,7 +530,7 @@ class LegacyLocalAddons {
     }
     const lines = mappings.map(item => `${item.display}  –  <@&${item.roleId}>`).join('\n');
     const embed = new EmbedBuilder()
-      .setColor(0x5865F2)
+      .setColor(0x7A8599)
       .setTitle(title)
       .setDescription(`${description}\n\n${lines}`)
       .setFooter({ text: 'React below to toggle your roles.' });
@@ -751,7 +751,7 @@ class LegacyLocalAddons {
       const user = await this.client.users.fetch(row.id).catch(() => null);
       return `**${index + 1}.** ${user?.username || `User ${row.id}`} — **${row.active}** active · ${row.joins} joins`;
     }));
-    await interaction.reply({ embeds: [new EmbedBuilder().setColor(0x3498DB).setTitle('📨 Invite Leaderboard').setDescription(lines.join('\n'))] });
+    await interaction.reply({ embeds: [new EmbedBuilder().setColor(0x7A8599).setTitle('📨 Invite Leaderboard').setDescription(lines.join('\n'))] });
   }
 
   scheduleLevelsSave() {

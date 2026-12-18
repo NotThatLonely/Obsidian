@@ -15,6 +15,7 @@ const clean = text => String(text).replace(/§x(?:§[0-9a-f]){6}/gi, '').replace
 const WHISPERS = [
   /^\[?\(?From\s+(?:\[[^\]]{1,24}\]\s*)*([A-Za-z0-9_]{3,16})\)?\]?\s*[:»▏>]\s*(.+)$/i,
   /^\[?(?:\[[^\]]{1,24}\]\s*)*([A-Za-z0-9_]{3,16})\s*(?:->|→|➡|»)\s*(?:me|you)\]?\s*:?\s*(.+)$/i,
+  /^(?:\[[^\]]{1,24}\]\s*)*([A-Za-z0-9_]{3,16})\s*(?:▶+|▷+|>>+|»+|->|→|➡)\s*(?:me|you)\s*:\s*(.+)$/i,
   /^(?:\[[^\]]{1,24}\]\s*)*([A-Za-z0-9_]{3,16}) whispers(?: to you)?:\s*(.+)$/i
 ];
 
@@ -89,7 +90,7 @@ async function link(interaction) {
   const code = crypto.randomBytes(4).toString('hex').toUpperCase();
   pending.set(code, { userId: interaction.user.id, guildId: interaction.guildId, ign, expires: Date.now() + 600_000 });
   const botName = cfg().minecraft.username;
-  return say(interaction, `Join PikaNetwork as **${ign}** and send this within 10 minutes:\n\`\`\`/msg ${botName} ${code}\`\`\`I will DM you once it is verified.`);
+  return say(interaction, `Join PikaNetwork as **${ign}** and send this within 10 minutes:\n\`\`\`/msg ${botName} ${code}\`\`\`**Important:** the bot sits in **Bedwars Lobby 1**, so join Bedwars lobby 1 first, then send the message. I will DM you once it is verified.`);
 }
 
 async function info(interaction) {

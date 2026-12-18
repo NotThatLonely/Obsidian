@@ -104,7 +104,7 @@ function buildCommands(client) {
   add('embed', 'Send an embed through the bot', c => c
     .addStringOption(str('title', 'Embed title'))
     .addStringOption(str('description', 'Embed description'))
-    .addStringOption(str('color', 'Hex color, e.g. #5865F2', false))
+    .addStringOption(str('color', 'Hex color, e.g. #7A8599', false))
     .addChannelOption(channel())
   );
 
@@ -364,7 +364,7 @@ function collectArgs(interaction) {
   } else if (name === 'embed') {
     args.push(interaction.options.getString('title'));
     args.push(interaction.options.getString('description'));
-    args.push(interaction.options.getString('color') || '#5865F2');
+    args.push(interaction.options.getString('color') || '#7A8599');
     if (ch) args.push(ch.id);
   } else if (name === 'unban') {
     args.push(interaction.options.getString('user_id'));

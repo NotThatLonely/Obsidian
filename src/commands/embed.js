@@ -21,7 +21,7 @@ module.exports = {
     const embed = new EmbedBuilder()
       .setTitle(title)
       .setDescription(description)
-      .setColor(/^#[0-9a-fA-F]{6}$/.test(color) ? color : '#5865F2')
+      .setColor(/^#[0-9a-fA-F]{6}$/.test(color) ? color : '#7A8599')
       .setTimestamp();
 
     await channel.send({ embeds: [embed] });
