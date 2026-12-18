@@ -1,5 +1,5 @@
 'use strict';
-// Moderation cases and mass actions, panic, utility and community extras.
+// Moderation cases and mass actions, utility and community extras.
 const { SlashCommandBuilder, PermissionFlagsBits: P, ChannelType } = require('discord.js');
 const { store } = require('../utils/store');
 const { cfg, embed, card, say, staffLevel, isStaff, logCard } = require('../utils/ui');
@@ -128,35 +128,8 @@ async function onJoin(member) {
   if (rec.until > Date.now() && member.moderatable) await member.timeout(rec.until - Date.now(), rec.reason).catch(() => {});
 }
 
-// ------------------------------------------------------------------ panic / slowmode / nick / role
+// ------------------------------------------------------------------ slowmode / nick / role
 const textual = c => c && [ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(c.type);
-async function panic(interaction) {
-  const sub = interaction.options.getSubcommand(); const g = interaction.guild; const st = store('panic');
-  await interaction.deferReply({ flags: 64 });
-  const everyone = g.roles.everyone;
-  if (sub === 'activate') {
-    if (st.data.active) return say(interaction, '❌ Panic mode is already active.');
-    const saved = {};
-    for (const c of g.channels.cache.values()) {
-      if (!textual(c) || !c.manageable) continue;
-      const ow = c.permissionOverwrites.cache.get(everyone.id);
-      saved[c.id] = ow?.deny.has(P.SendMessages) ? 'deny' : ow?.allow.has(P.SendMessages) ? 'allow' : 'none';
-      if (saved[c.id] !== 'deny') await c.permissionOverwrites.edit(everyone, { SendMessages: false }, { reason: 'Panic mode' }).catch(() => {});
-    }
-    Object.assign(st.data, { active: true, saved, verification: g.verificationLevel, by: interaction.user.id, at: Date.now() }); st.save();
-    await g.setVerificationLevel(4, 'Panic mode').catch(() => {});
-    return say(interaction, `🚨 Panic mode is on: ${Object.keys(saved).length} channels locked, verification set to the highest level. Use \`/panic lift\` to restore.`);
-  }
-  if (!st.data.active) return say(interaction, '❌ Panic mode is not active.');
-  for (const [id, was] of Object.entries(st.data.saved || {})) {
-    const c = g.channels.cache.get(id); if (!c) continue;
-    if (was === 'deny') continue;
-    await c.permissionOverwrites.edit(everyone, { SendMessages: was === 'allow' ? true : null }, { reason: 'Panic mode lifted' }).catch(() => {});
-  }
-  await g.setVerificationLevel(st.data.verification ?? 1, 'Panic mode lifted').catch(() => {});
-  for (const k of Object.keys(st.data)) delete st.data[k]; st.save();
-  return say(interaction, '✅ Panic mode lifted. Channels and verification are back to how they were.');
-}
 async function slowmode(interaction) {
   const channel = interaction.options.getChannel('channel') || interaction.channel;
   if (!channel?.setRateLimitPerUser) return fail(interaction, 'Pick a text channel.');
@@ -303,6 +276,7 @@ async function messages(interaction, client) {
   if (sub === 'set') rec.messages = n; else if (sub === 'remove') rec.messages = Math.max(0, (rec.messages || 0) - n); else rec.messages = 0;
   await add.files.levels.save(); return say(interaction, `✅ ${u.username} now has ${rec.messages} messages.`);
 }
+const messageBoard = (i, client) => client.legacyAddons ? client.legacyAddons.levelBoard(i, 'messages', '💬 Message Leaderboard', 'messages') : fail(i, 'The XP add-on is off.');
 async function xpadmin(interaction, client) {
   const add = client.legacyAddons; if (!add) return fail(interaction, 'The XP add-on is off.');
   const sub = interaction.options.getSubcommand();
@@ -358,7 +332,6 @@ const sub = (b, name, desc, fn) => b.addSubcommand(s => { s.setName(name).setDes
 
 const commands = [
   ...modBuilders.map(b => c('Moderation', b, moderation, staffOnly)),
-  c('Moderation', (() => { const b = make('panic', 'Emergency server lockdown').setDefaultMemberPermissions(P.Administrator); sub(b, 'activate', 'Lock every text channel and raise verification'); sub(b, 'lift', 'Restore normal settings'); return b; })(), panic, adminOnly),
   c('Moderation', ch(make('slowmode', 'Set channel slowmode').setDefaultMemberPermissions(P.ManageChannels).addStringOption(o => opt(o, 'duration', '5s, 2m, 1h or 0 to disable'))), slowmode, m => isStaff(m) || m.permissions.has(P.ManageChannels)),
   c('Moderation', (() => { const b = make('nick', 'Manage nicknames').setDefaultMemberPermissions(P.ManageNicknames); sub(b, 'set', 'Set a nickname', s => { s.addUserOption(o => opt(o, 'user', 'Member')); s.addStringOption(o => opt(o, 'nickname', 'New nickname').setMaxLength(32)); }); sub(b, 'reset', 'Reset a nickname', s => s.addUserOption(o => opt(o, 'user', 'Member'))); return b; })(), nick, m => isStaff(m) || m.permissions.has(P.ManageNicknames)),
   c('Moderation', (() => { const b = make('role', 'Add or remove roles').setDefaultMemberPermissions(P.ManageRoles);
@@ -376,6 +349,7 @@ const commands = [
     sub(b, 'set', 'Set a count (admin)', s => { s.addUserOption(o => opt(o, 'user', 'User')); s.addIntegerOption(o => opt(o, 'amount', 'Count').setMinValue(0)); });
     sub(b, 'remove', 'Remove from a count (admin)', s => { s.addUserOption(o => opt(o, 'user', 'User')); s.addIntegerOption(o => opt(o, 'amount', 'Amount').setMinValue(1)); });
     sub(b, 'reset', 'Reset a count (admin)', s => s.addUserOption(o => opt(o, 'user', 'User'))); return b; })(), messages),
+  c('Community', make('message-leaderboard', 'Show the top 10 members by message count'), messageBoard),
   c('Community', (() => { const b = make('xpadmin', 'Manage XP').setDefaultMemberPermissions(P.Administrator);
     for (const a of ['add', 'remove', 'set']) sub(b, a, `${a} XP`, s => { s.addUserOption(o => opt(o, 'user', 'User')); s.addIntegerOption(o => opt(o, 'amount', 'XP').setMinValue(0)); });
     sub(b, 'reset', 'Reset a user\'s XP', s => s.addUserOption(o => opt(o, 'user', 'User'))); sub(b, 'reset-server', 'Reset XP for everyone'); return b; })(), xpadmin, adminOnly),

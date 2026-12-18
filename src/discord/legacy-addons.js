@@ -473,18 +473,29 @@ class LegacyLocalAddons {
     return new AttachmentBuilder(await canvas.encode('png'), { name: 'xp-card.png' });
   }
 
-  async commandLevelLeaderboard(interaction) {
+  // Builds a top-10 board from the level records. Replies are deferred first because looking up
+  // usernames can take longer than the 3 seconds Discord allows for a first response.
+  async levelBoard(interaction, field, title, label) {
     const guildLevels = this.levels[interaction.guildId] || {};
-    const rows = Object.entries(guildLevels).sort((a, b) => b[1].xp - a[1].xp).slice(0, 10);
+    const rows = Object.entries(guildLevels).map(([id, r]) => [id, r, Number(r?.[field]) || 0]).filter(r => r[2] > 0).sort((a, b) => b[2] - a[2]).slice(0, 10);
     if (!rows.length) {
-      await interaction.reply({ content: 'No XP recorded yet. Members earn XP by chatting.', ephemeral: true });
+      await interaction.reply({ content: field === 'xp' ? 'No XP recorded yet. Members earn XP by chatting.' : 'No messages counted yet.', ephemeral: true });
       return;
     }
-    const lines = await Promise.all(rows.map(async ([userId, record], index) => {
-      const user = await this.client.users.fetch(userId).catch(() => null);
-      return `**${index + 1}.** ${user?.username || `User ${userId}`} — Level ${this.getLevel(record.xp).level} · ${record.xp} XP`;
-    }));
-    await interaction.reply({ embeds: [new EmbedBuilder().setColor(0xF1C40F).setTitle('🏆 XP Leaderboard').setDescription(lines.join('\n'))] });
+    await interaction.deferReply();
+    const lines = [];
+    for (const [i, [userId, record, value]] of rows.entries()) {
+      const name = interaction.guild?.members.cache.get(userId)?.user.username
+        || (await Promise.race([this.client.users.fetch(userId).then(u => u.username).catch(() => null), new Promise(r => setTimeout(() => r(null), 1500))]))
+        || `User ${userId}`;
+      const extra = field === 'xp' ? `Level ${this.getLevel(value).level} · ${value.toLocaleString('en-US')} ${label}` : `${value.toLocaleString('en-US')} ${label}`;
+      lines.push(`**${i + 1}.** \`${name}\` — ${extra}`);
+    }
+    await interaction.editReply({ embeds: [new EmbedBuilder().setColor(0xF1C40F).setTitle(title).setDescription(lines.join('\n'))] });
+  }
+
+  async commandLevelLeaderboard(interaction) {
+    await this.levelBoard(interaction, 'xp', '🏆 XP Leaderboard', 'XP');
   }
 
   async commandReactionRole(interaction) {
