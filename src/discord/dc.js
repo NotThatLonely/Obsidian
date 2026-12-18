@@ -532,23 +532,7 @@ function start(options) {
         `✅ Discord connected as ${client.user.tag}`
       );
 
-      client.user.setPresence({
-        activities: [
-          {
-            name:
-              'Made with ❤️ by NotThatLonely',
-
-            type:
-              ActivityType.Custom
-          }
-        ],
-
-        status: 'online'
-      });
-
-      console.log(
-        '💖 Custom status set!'
-      );
+      require('../utils/branding').apply(client);
 
       // Register slash commands.
       slash

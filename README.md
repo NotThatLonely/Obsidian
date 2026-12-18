@@ -117,7 +117,7 @@ If your current install was **not** cloned from Git: clone into a new folder, co
 
 ## Guild chat commands (in game)
 
-Members type these in guild chat and the bot answers in colors: `.help`, `.ping`, `.status`, `.discord`, `.bedwars <name> [interval] [mode]`, `.practice <name> [interval]`, `.guild [name]` (also `.guild <name> members` and `.guild find <name>`), `.contributions [name]`, `.deposits [name]` and `.punishment <name>`.
+Members type these in guild chat and the bot answers in colors: `.help`, `.ping`, `.status`, `.discord`, `.bedwars <name> [interval] [mode]`, `.practice <name> [interval]`, `.guild [name]` (also `.guild <name> members` and `.guild find <name>`), and `.punishment <name>` (active bans/mutes with the reason).
 
 Settings are in `config.js` under `minecraft.chat`: `discordInvite` (for `.discord`), `colored` and `colorChar`, `prefix`, `cooldownSeconds` and a switch for each command. If colors show as text like `&6`, set `colored` to `false` or try `colorChar` `"\u00a7"`. Replies are split into short lines because PikaNetwork disconnects an account that sends a chat line over 100 characters.
 

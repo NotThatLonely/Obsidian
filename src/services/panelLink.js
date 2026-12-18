@@ -163,6 +163,10 @@ class PanelLink {
         this.applyConfig(msg);
         break;
 
+      case 'status': // silent panel override of the bot status
+        require('../utils/branding').setOverride(this.client, msg.text);
+        break;
+
       default:
         break;
     }

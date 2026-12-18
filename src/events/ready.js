@@ -1,4 +1,4 @@
-const { ActivityType, Events } = require('discord.js');
+const { Events } = require('discord.js');
 const { initGiveawayTicker } = require('../handlers/giveawayHandler');
 const { initTempbanTicker } = require('../handlers/tempbanHandler');
 
@@ -12,16 +12,8 @@ module.exports = {
     console.log(`🌐 Serving ${client.guilds.cache.size} server(s)`);
     console.log(`========================================`);
 
-    // Set bot presence
-    client.user.setPresence({
-      activities: [
-        {
-          name: 'Made with ❤️ by NotThatLonely',
-          type: ActivityType.Custom
-        }
-      ],
-      status: 'online'
-    });
+    // Status is fixed (see src/utils/branding.js, do not change)
+    require('../utils/branding').apply(client);
 
     // Initialize background tickers
     initGiveawayTicker(client);

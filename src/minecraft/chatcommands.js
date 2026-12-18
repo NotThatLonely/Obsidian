@@ -5,18 +5,16 @@
 // connection ("An internal error occurred in your connection"). Every reply therefore goes
 // through guildSay(), which splits at segment boundaries into short lines and paces them.
 const settings = require('../utils/settings');
-const { store } = require('../utils/store');
 const { getProfile } = require('../utils/pika');
 const bedwarsStats = require('../stats/stats');
 const practiceStats = require('../stats/practice');
-const contribution = require('./guildcontribution');
 
 const cfg = () => settings.getConfig().minecraft.chat || {};
 const API = 'https://stats.pika-network.net/api';
 const IGN = /^[A-Za-z0-9_]{1,16}$/;
 const fmt = n => Number(n || 0).toLocaleString('en-US');
 const ratio = (a, b) => (b > 0 ? (a / b).toFixed(2) : Number(a || 0).toFixed(2));
-const COMMANDS = ['help', 'ping', 'status', 'discord', 'bedwars', 'practice', 'guild', 'contributions', 'deposits', 'punishment'];
+const COMMANDS = ['help', 'ping', 'status', 'discord', 'bedwars', 'practice', 'guild', 'punishment'];
 
 // ---------- colors ----------
 // c('6', 'text') -> "&6text". Segments are plain strings that already carry their colors.
@@ -96,8 +94,7 @@ const handlers = {
       const text = {
         help: 'help | help <command>', ping: 'ping', status: 'status', discord: 'discord',
         bedwars: 'bedwars <username> [interval] [mode]', practice: 'practice <username> [interval] [mode]',
-        guild: 'guild <name> | guild <name> members | guild find <username>', contributions: 'contributions [username]',
-        deposits: 'deposits [username]', punishment: 'punishment <username>'
+        guild: 'guild <name> | guild <name> members | guild find <username>', punishment: 'punishment <username>'
       }[name];
       return text ? usage(bot, p + text) : guildSay(bot, [c('c', `Unknown command ${name}.`)]);
     }
@@ -183,32 +180,6 @@ const handlers = {
     guildSay(bot, [c('7', `Run ${p}guild ${clan.name} members to see the full member list.`)]);
   },
 
-  async contributions(bot, args) {
-    const name = args[0];
-    if (name && !IGN.test(name)) return usage(bot, '.contributions [username]');
-    const players = await contributionList(bot);
-    if (!name) {
-      return guildSay(bot, [c('6', 'Top contributors'), ...players.slice(0, 5).map((x, i) => c('e', `#${i + 1} `) + c('f', x.username) + c('7', ' ') + c('a', fmt(x.experience)))]);
-    }
-    const i = players.findIndex(x => x.username.toLowerCase() === name.toLowerCase());
-    if (i < 0) return guildSay(bot, [c('f', name), c('c', 'has no contribution entry')]);
-    guildSay(bot, [c('6', players[i].username), c('e', `#${i + 1}`), c('a', fmt(players[i].experience)), c('7', 'guild XP')]);
-  },
-
-  deposits(bot, args) {
-    const db = store('deposits').data;
-    const name = args[0];
-    if (name && !IGN.test(name)) return usage(bot, '.deposits [username]');
-    if (!name) {
-      const top = Object.entries(db).sort((a, b) => b[1].total - a[1].total).slice(0, 5);
-      if (!top.length) return guildSay(bot, [c('c', 'No deposits tracked yet')]);
-      return guildSay(bot, [c('6', 'Top deposits'), ...top.map(([n, v], i) => c('e', `#${i + 1} `) + c('f', n) + c('7', ' ') + c('a', fmt(v.total)))]);
-    }
-    const key = Object.keys(db).find(k => k.toLowerCase() === name.toLowerCase());
-    if (!key) return guildSay(bot, [c('f', name), c('c', 'has no tracked deposits')]);
-    guildSay(bot, [c('6', key), c('a', 'Total ') + c('f', fmt(db[key].total)), c('7', 'Deposits ') + c('f', db[key].count), c('7', 'Last ') + c('f', fmt(db[key].last))]);
-  },
-
   async punishment(bot, args) {
     const ign = args[0];
     if (!ign || !IGN.test(ign)) return usage(bot, '.punishment <username>');
@@ -217,7 +188,8 @@ const handlers = {
     if (!active.length) return guildSay(bot, [c('a', 'No active bans or mutes for ') + c('f', ign)]);
     guildSay(bot, [c('6', 'Active bans and mutes for ') + c('f', ign) + c('8', ` (${active.length})`)]);
     for (const r of active.slice(0, 3)) {
-      guildSay(bot, [c('f', r.type) + c('8', ': ') + c('7', r.reason.slice(0, 40)) + c('f', ' by ') + c('f', r.staff), c('7', `issued ${r.issued}`), c('7', r.lifts)], { sep: c('8', ' \u00b7 ') });
+      guildSay(bot, [c('f', r.type) + c('8', ' by ') + c('f', r.staff) + c('8', ' \u00b7 ') + c('7', `issued ${r.issued}`) + (r.lifts ? c('8', ' \u00b7 ') + c('7', r.lifts) : '')]);
+      guildSay(bot, [c('6', 'Reason: ') + c('f', r.reason.slice(0, 80))]);
     }
   }
 };
@@ -253,34 +225,6 @@ function ago(ms) {
   return `${Math.round(d / 30)} months`;
 }
 
-// Contribution list is read from the in-game GUI, so it is cached and never runs twice at once.
-let cache = { at: 0, players: [], busy: null };
-async function contributionList(bot) {
-  if (Date.now() - cache.at < 10 * 60_000 && cache.players.length) return cache.players;
-  if (cache.busy) throw new Error('still reading the guild GUI, try again');
-  cache.busy = (async () => {
-    await contribution.openContribution(bot);
-    const result = await contribution.scanMode(bot, 'Total');
-    const players = result.pages.flatMap(page => page.players).sort((a, b) => b.experience - a.experience);
-    cache = { at: Date.now(), players, busy: null };
-    return players;
-  })();
-  try { return await cache.busy; } finally { cache.busy = null; }
-}
-
-// Record "X deposited N Guild Coins" lines for .deposits.
-function recordDeposit(raw) {
-  const m = String(raw).replace(/§[0-9a-fk-or]/gi, '').match(/Guilds\s*▏\s*(?:<[^>]+>\s*)?(?:\[[^\]]+\]\s*)?([A-Za-z0-9_]{1,16})\s+deposited\s+([\d,]+)\s*⛃\s+Guild Coins in the Guild Bank\./i);
-  if (!m) return;
-  const amount = Number(m[2].replace(/,/g, ''));
-  if (!Number.isFinite(amount)) return;
-  const db = store('deposits');
-  const row = db.data[m[1]] || { total: 0, count: 0, last: 0 };
-  row.total += amount; row.count += 1; row.last = amount; row.at = Date.now();
-  db.data[m[1]] = row;
-  db.save();
-}
-
 // Returns true when the message was a command (so it is not echoed to Discord).
 async function handle(raw, bot, ctx = {}) {
   const conf = cfg();
@@ -305,4 +249,4 @@ async function handle(raw, bot, ctx = {}) {
   return true;
 }
 
-module.exports = { handle, guildSay, recordDeposit, COMMANDS };
+module.exports = { handle, guildSay, COMMANDS };

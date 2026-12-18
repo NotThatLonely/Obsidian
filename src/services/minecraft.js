@@ -206,7 +206,6 @@ function startBot() {
         if (!statsRequestHandled) discord.sendGuildMessage(message);
       }
 
-      require('../minecraft/chatcommands').recordDeposit(message);
       discord.sendGuildDeposit(message);
       discord.sendGuildLevelUp(message);
     }

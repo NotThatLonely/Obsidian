@@ -47,7 +47,7 @@ module.exports = {
       "cooldownSeconds": 3, // per player, stops spam
       "maxLineLength": 90, // PikaNetwork drops the connection for chat lines over 100 characters
       "lineDelayMs": 900, // pause between lines of one reply
-      "commands": { "help": true, "ping": true, "status": true, "discord": true, "bedwars": true, "practice": true, "guild": true, "contributions": true, "deposits": true, "punishment": true }
+      "commands": { "help": true, "ping": true, "status": true, "discord": true, "bedwars": true, "practice": true, "guild": true, "punishment": true }
     },
     "lobbySelector": {
       "enabled": true,
