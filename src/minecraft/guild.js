@@ -163,7 +163,7 @@ function getPageNames(window) {
 
     // Leader only appears on page 1.
     const leader = getMember(
-        window.slots[getSlot(5, 2)],
+        window.slots[require('./guildgui').slot('membersLeaderSlot')],
         true
     );
 
@@ -268,7 +268,7 @@ module.exports = function createGuildExtractor(bot) {
 
             if (page === 1) {
                 addMember(
-                    window.slots[getSlot(5, 2)],
+                    window.slots[require('./guildgui').slot('membersLeaderSlot')],
                     'leader',
                     true
                 );
@@ -305,7 +305,7 @@ module.exports = function createGuildExtractor(bot) {
             await sleep(700);
 
             // Original working coordinate: x2, y4 = slot 28.
-            await bot.clickWindow(getSlot(2, 4), 0, 0);
+            await bot.clickWindow(require('./guildgui').slot('membersSlot'), 0, 0);
 
             await waitForWindow(bot, 'Guild Members');
 
@@ -325,7 +325,7 @@ module.exports = function createGuildExtractor(bot) {
             console.log('[Guild] Moving to page 2...');
 
             // Original next-page coordinate: x8, y6 = slot 53.
-            await bot.clickWindow(getSlot(8, 6), 0, 0);
+            await bot.clickWindow(require('./guildgui').slot('membersNextPageSlot'), 0, 0);
 
             // Wait for the actual member list to change.
             // Do not scan the old page just because the title is unchanged.

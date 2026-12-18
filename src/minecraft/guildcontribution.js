@@ -1,8 +1,10 @@
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-const MENU_SLOT = 41;
-const MODE_SLOT = 48;
+const gui = require('./guildgui');
+// Slots come from guildgui (defaults 41 and 48, optional override in minecraft.guildGui).
+const slotMenu = () => gui.slot('contributionSlot');
+const slotMode = () => gui.slot('contributionModeSlot');
 const GUI_SIZE = 54;
 
 const MODES = ['Total', 'Monthly', 'Yearly'];
@@ -58,7 +60,7 @@ function findButton(window, type) {
 }
 
 function getMode(window) {
-  const item = window?.slots?.[MODE_SLOT];
+  const item = window?.slots?.[slotMode()];
   if (!item) return 'Unknown';
 
   const text = getItemText(item);
@@ -169,7 +171,7 @@ async function openContribution(bot) {
     throw new Error('Guild menu did not open.');
   }
 
-  await clickSlot(bot, MENU_SLOT, 1000);
+  await clickSlot(bot, slotMenu(), 1000);
 
   if (!bot.currentWindow) {
     throw new Error('Guild Contribution GUI did not open.');
@@ -253,7 +255,7 @@ async function scanMode(bot, desiredMode) {
   let currentMode = getMode(bot.currentWindow);
 
   for (let i = 0; i < MODES.length && currentMode !== desiredMode; i++) {
-    await clickSlot(bot, MODE_SLOT);
+    await clickSlot(bot, slotMode());
     currentMode = getMode(bot.currentWindow);
   }
 

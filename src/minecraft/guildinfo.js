@@ -128,10 +128,10 @@ function createGuildInfo(bot) {
             }
 
             // Guild info item: x2, y3 = slot 19
-            const item = window.slots[19];
+            const item = window.slots[require('./guildgui').slot('guildInfoSlot')];
 
             if (!item) {
-                console.log('[GuildInfo] Item not found at slot 19.');
+                console.log('[GuildInfo] Item not found at the guild info slot.');
                 return null;
             }
 

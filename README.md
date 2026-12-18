@@ -130,6 +130,10 @@ Settings are in `config.js` under `minecraft.chat`: `discordInvite` (for `.disco
 
 Birthdays are announced in `community.birthdayChannelId`. `/media` needs `community.mediaRoleId` and `community.mediaChannelId`.
 
+## Guild menu slots (advanced)
+
+The bot reads and clicks fixed slots in the in-game `/g` menu. If PikaNetwork moves a button (for example Contribution), run `/guildgui test` in Discord. It opens `/g` in game, shows what is in every slot and suggests the new number. Then set it under `minecraft.guildGui` in `config.js` or in the dashboard (Minecraft login, "Guild menu slots (advanced)"). The shipped values are the working defaults and are used for any slot you do not set.
+
 ## Troubleshooting
 
 | Problem | Fix |

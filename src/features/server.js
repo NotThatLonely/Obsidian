@@ -19,6 +19,33 @@ async function status(interaction, client) {
     { name: 'Version', value: require('../../package.json').version, inline: true })] });
 }
 
+
+// /guildgui: look at the in-game guild menu slots the bot uses. Read only, it changes nothing.
+async function guildgui(interaction) {
+  const gui = require('../minecraft/guildgui');
+  const sub = interaction.options.getSubcommand();
+  const names = { guildInfoSlot: 'Guild info', membersSlot: 'Members', contributionSlot: 'Contribution', contributionModeSlot: 'Contribution mode switch', bankTransactionsSlot: 'Bank transactions', firstTransactionSlot: 'Transaction list item', membersLeaderSlot: 'Members: leader head', membersNextPageSlot: 'Members: next page' };
+  if (sub === 'show') {
+    const lines = Object.keys(gui.DEFAULTS).map(k => `**${names[k]}:** ${gui.slot(k)}${gui.slot(k) === gui.DEFAULTS[k] ? ' (default)' : ` (set; default ${gui.DEFAULTS[k]})`}`);
+    return say(interaction, '', { embeds: [embed('Guild menu slots', lines.join('\n'))] });
+  }
+  await interaction.deferReply({ flags: 64 });
+  try {
+    const bot = require('../services/minecraft').getBot();
+    const r = await gui.test(bot);
+    const lines = r.rows.map(x => `${x.ok ? '✅' : '❌'} **${names[x.key]}** slot ${x.slot}${x.isDefault ? ' (default)' : ''}: ${x.found}`);
+    const fixes = r.rows.filter(x => !x.ok && r.suggest[x.key] !== undefined).map(x => `• ${names[x.key]} looks like slot **${r.suggest[x.key]}**. Set \`minecraft.guildGui.${x.key}\` to ${r.suggest[x.key]}.`);
+    const items = r.items.map(i => `${i.slot}: ${i.name}`).join('\n').slice(0, 1000);
+    const e = embed(`Guild menu test: ${r.title}`, lines.join('\n')).addFields(
+      { name: 'Not testable here', value: r.other.map(o => `${names[o.key]} ${o.slot}`).join(', ') + '\n(They are inside the members and contribution windows.)' });
+    if (fixes.length) e.addFields({ name: 'Suggested fixes', value: fixes.join('\n').slice(0, 1000) });
+    e.addFields({ name: 'Items in the /g menu (slot: name)', value: '```' + (items || 'none') + '```' });
+    return interaction.editReply({ embeds: [e] });
+  } catch (error) {
+    return interaction.editReply({ content: `❌ ${error.message}` });
+  }
+}
+
 const restores = new Map(); // userId -> parsed backup awaiting confirmation
 
 async function backupCommand(interaction) {
@@ -72,6 +99,10 @@ module.exports = {
   updateCounters, restoreButton,
   commands: [
     { category: 'Server', data: new SlashCommandBuilder().setName('status').setDescription('Show bot health'), execute: status, can: isStaff },
+    { category: 'Server', data: new SlashCommandBuilder().setName('guildgui').setDescription('Check the in-game guild menu slots the bot uses (changes nothing)')
+      .addSubcommand(x => x.setName('test').setDescription('Open /g in game and check every configured slot'))
+      .addSubcommand(x => x.setName('show').setDescription('Show the slots in use')),
+      execute: guildgui, can: m => m.permissions.has('Administrator') || m.id === m.guild.ownerId || isStaff(m) },
     { category: 'Server', data: new SlashCommandBuilder().setName('backup').setDescription('Back up or restore bot data (server owner)')
       .addSubcommand(s => s.setName('create').setDescription('Download a backup'))
       .addSubcommand(s => s.setName('restore').setDescription('Restore from a backup file').addAttachmentOption(o => o.setName('file').setDescription('Backup JSON').setRequired(true))),

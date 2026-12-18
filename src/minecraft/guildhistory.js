@@ -152,7 +152,7 @@ function createGuildHistory(bot) {
             // Bank Transactions button: x8, y4 = slot 34
             console.log('[GuildHistory] Clicking Bank Transactions...');
 
-            await bot.clickWindow(34, 0, 0);
+            await bot.clickWindow(require('./guildgui').slot('bankTransactionsSlot'), 0, 0);
 
             await sleep(1200);
 
@@ -166,10 +166,10 @@ function createGuildHistory(bot) {
             console.log(`[GuildHistory] GUI: ${window.title}`);
 
             // Transaction paper: x5, y4 = slot 31
-            const item = window.slots[31];
+            const item = window.slots[require('./guildgui').slot('firstTransactionSlot')];
 
             if (!item) {
-                console.log('[GuildHistory] No item found at slot 31.');
+                console.log('[GuildHistory] No item found at the transaction slot.');
                 return null;
             }
 

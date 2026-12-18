@@ -49,6 +49,16 @@ module.exports = {
       "lineDelayMs": 900, // pause between lines of one reply
       "commands": { "help": true, "ping": true, "status": true, "discord": true, "bedwars": true, "practice": true, "guild": true, "punishment": true }
     },
+    "guildGui": { // ADVANCED. Slots of the in-game /g menu. These are the working defaults: only change one if PikaNetwork moves a button, then test with /guildgui test
+      "guildInfoSlot": 19,
+      "membersSlot": 28,
+      "contributionSlot": 41,
+      "contributionModeSlot": 48,
+      "bankTransactionsSlot": 34,
+      "firstTransactionSlot": 31,
+      "membersLeaderSlot": 13,
+      "membersNextPageSlot": 52
+    },
     "lobbySelector": {
       "enabled": true,
       "command": "lobbyselector",
