@@ -13,6 +13,11 @@ module.exports = {
   name: 'interactionCreate',
   async execute(client, interaction) {
     try {
+      // Commands switched off with /command disable.
+      if (interaction.isChatInputCommand() && require('../features/extra').isDisabled(interaction.commandName)) {
+        return await interaction.reply({ content: '❌ This command is currently disabled.', flags: 64 });
+      }
+
       // The stats card services own these commands and apply the same Moderator role
       // role gate themselves. Exit before the general slash router to avoid a
       // duplicate acknowledgement racing their generated image replies.

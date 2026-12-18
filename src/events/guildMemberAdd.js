@@ -6,6 +6,7 @@ const { PermissionFlagsBits } = require('discord.js');
 module.exports = {
   name: 'guildMemberAdd',
   async execute(client, member) {
+    await require('../features/extra').onJoin(member).catch(() => {});
     try {
       const config = settings.getConfig();
       const autorole = config.addons?.autorole;

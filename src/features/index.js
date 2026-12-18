@@ -1,6 +1,6 @@
 'use strict';
 // Registry and event wiring for the newer features.
-const files = ['link', 'recap', 'staff', 'moderation', 'community', 'server', 'counting', 'help'];
+const files = ['link', 'recap', 'staff', 'moderation', 'community', 'server', 'counting', 'extra', 'help'];
 let commands;
 function load() {
   if (!commands) commands = new Map(files.flatMap(f => require(`./${f}`).commands).map(c => [c.data.name, c]));
@@ -26,7 +26,8 @@ async function handleInteraction(client, interaction) {
     await say(interaction, '❌ You do not have permission to use this command.');
     return true;
   }
-  try { await command.execute(interaction, client); }
+  const started = Date.now();
+  try { await command.execute(interaction, client); require('./extra').recordTime(interaction.commandName, Date.now() - started); }
   catch (error) {
     console.error(`/${interaction.commandName}:`, error);
     await say(interaction, `❌ ${error.message}`).catch(() => {});
@@ -41,11 +42,13 @@ function start(client) {
   const reminders = safely('Reminders', () => require('./community').runReminders(client));
   const counters = safely('Counters', () => server.updateCounters(client));
   const trap = safely('Trap', () => moderation.ensureTrapWarning(client));
+  const birthdays = safely('Birthdays', () => require('./extra').runBirthdays(client));
   client.once('ready', () => {
-    reminders(); counters(); trap();
+    reminders(); counters(); trap(); birthdays();
     setInterval(reminders, 30_000).unref();
     setInterval(counters, 10 * 60_000).unref();
     setInterval(trap, 60_000).unref();
+    setInterval(birthdays, 30 * 60_000).unref();
   });
 }
 

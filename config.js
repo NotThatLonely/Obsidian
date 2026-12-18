@@ -178,6 +178,10 @@ module.exports = {
   },
   "community": {
     "reportChannelId": "",
+    "birthdayChannelId": "",
+    "mediaRoleId": "",
+    "mediaChannelId": "",
+    "mediaCooldownMinutes": 60,
     "bugChannelId": "",
     "suggestChannelId": ""
   },
