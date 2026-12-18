@@ -1,6 +1,6 @@
 'use strict';
 // Registry and event wiring for the newer features.
-const files = ['link', 'recap', 'staff', 'moderation', 'community', 'server', 'help'];
+const files = ['link', 'recap', 'staff', 'moderation', 'community', 'server', 'counting', 'help'];
 let commands;
 function load() {
   if (!commands) commands = new Map(files.flatMap(f => require(`./${f}`).commands).map(c => [c.data.name, c]));

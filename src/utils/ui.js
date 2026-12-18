@@ -4,7 +4,12 @@ const { EmbedBuilder, PermissionFlagsBits } = require('discord.js');
 const settings = require('./settings');
 
 const cfg = () => settings.getConfig();
-const color = name => cfg().colors[name] || cfg().colors.primary;
+// Old saved blue (#5865F2) is shown as the new gray-blue so dashboard-saved colors do not keep it.
+const OLD_BLUE = '#5865f2';
+const color = name => {
+  const value = cfg().colors[name] || cfg().colors.primary;
+  return String(value).toLowerCase() === OLD_BLUE ? '#7A8599' : value;
+};
 
 function embed(title, description, tone = 'primary') {
   const e = new EmbedBuilder().setColor(color(tone)).setTitle(title).setTimestamp();

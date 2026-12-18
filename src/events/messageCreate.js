@@ -14,6 +14,7 @@ module.exports = {
       .then(trapped => trapped || (client.legacyAddons ? client.legacyAddons.onMessage(message) : false));
     message.__legacyPreflight = preflight;
     if (await preflight || message.deleted) return;
+    if (await require('../features/counting').handle(message)) return;
 
     await community.onMessageAfk(message).catch(error => console.warn('[AFK]', error.message));
     community.onMessageSticky(message);

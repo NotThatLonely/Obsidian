@@ -143,7 +143,7 @@ module.exports = {
     // Optional custom regex for the server's private-message line. Group 1 = sender, group 2 = text.
     "whisperPattern": "",
     // PikaNetwork server rank -> Discord role ID. Add any rank name you need.
-    "rankRoles": { "VIP": "", "ELITE": "", "TITAN": "", "CHAMPION": "" }
+    "rankRoles": { "VIP": "", "ELITE": "", "TITAN": "" }
   },
   "guildBan": { "logChannelId": "" },
   "staff": {
@@ -175,6 +175,11 @@ module.exports = {
     "onlineChannelId": "",
     "memberName": "👥 Members: {count}",
     "onlineName": "🟢 Online: {count}"
+  },
+  "counting": {
+    "enabled": true,
+    "channelId": "", // counting channel: count up one number at a time, never the same person twice in a row
+    "resetOnMistake": false // true = a wrong number resets to 0, false = the wrong message is just deleted
   },
   "colors": {
     "primary": "#7A8599",

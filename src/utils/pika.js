@@ -26,6 +26,14 @@ function rankNames(profile) {
   return [...new Set(names.filter(Boolean).map(n => String(n).replace(/§[0-9a-fk-or]/gi, '').replace(/[\[\]]/g, '').trim()).filter(Boolean))];
 }
 
+// Only these ranks are shown, highest first. Anything else counts as Unranked.
+const SHOWN_RANKS = ['TITAN', 'ELITE', 'VIP'];
+function displayRank(profile) {
+  const text = rankNames(profile).join(' ').replace(/&[0-9a-fk-or]/gi, '').toUpperCase();
+  const found = SHOWN_RANKS.find(r => text.includes(r));
+  return found ? found.charAt(0) + found.slice(1).toLowerCase() : 'Unranked';
+}
+
 let guildCache = { name: null, at: 0, owner: '' };
 // The guild name always comes from the configured owner's Pika profile.
 async function getGuildName() {
@@ -38,4 +46,4 @@ async function getGuildName() {
   return guildCache.owner === owner && guildCache.name ? guildCache.name : 'Guild';
 }
 
-module.exports = { pikaGet, getProfile, getRecap, rankNames, getGuildName };
+module.exports = { pikaGet, getProfile, getRecap, rankNames, displayRank, SHOWN_RANKS, getGuildName };

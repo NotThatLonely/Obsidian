@@ -1,9 +1,9 @@
 'use strict';
 // /link and /info. The player proves ownership by messaging a one-time code to the Minecraft bot.
 const crypto = require('node:crypto');
-const { SlashCommandBuilder } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const { store } = require('../utils/store');
-const { getProfile, rankNames } = require('../utils/pika');
+const { getProfile, displayRank, getGuildName } = require('../utils/pika');
 const { cfg, embed, say, staffLevel } = require('../utils/ui');
 
 const links = () => store('links');
@@ -35,7 +35,7 @@ function parseWhisper(line) {
 async function applyRankRoles(member, ign) {
   const map = cfg().link.rankRoles || {};
   const profile = await getProfile(ign);
-  const owned = rankNames(profile).map(n => n.toUpperCase());
+  const owned = [displayRank(profile).toUpperCase()];
   const me = member.guild.members.me;
   const manageable = id => { const r = member.guild.roles.cache.get(id); return r && !r.managed && r.position < me.roles.highest.position; };
   const wanted = new Set(Object.entries(map).filter(([rank, id]) => id && owned.includes(rank.toUpperCase())).map(([, id]) => id));
@@ -72,12 +72,32 @@ async function onMinecraftMessage(client, raw) {
   try {
     const guild = await client.guilds.fetch(request.guildId);
     const member = await guild.members.fetch(request.userId);
-    const { roles } = await applyRankRoles(member, sender);
-    await member.send(`✅ Linked to **${sender}**.${roles.length ? ' Your rank roles have been updated.' : ''}`).catch(() => {});
+    const { profile } = await applyRankRoles(member, sender);
+    const card = await linkCard(request.userId, sender, Date.now(), profile);
+    let shown = false;
+    if (request.interaction) shown = await request.interaction.editReply({ content: '', embeds: [card], allowedMentions: { parse: [] } }).then(() => true).catch(() => false);
+    if (!shown) await member.send({ embeds: [card] }).catch(() => {});
   } catch (error) {
-    console.warn(`[Link] Linked ${sender}, but rank roles failed: ${error.message}`);
+    console.warn(`[Link] Linked ${sender}, but the follow-up failed: ${error.message}`);
+    if (request.interaction) request.interaction.editReply({ content: `✅ Linked to **${sender}**.` }).catch(() => {});
   }
   return true;
+}
+
+// The card shown after linking and by /info.
+async function linkCard(userId, ign, at, profile) {
+  profile = profile || await getProfile(ign);
+  const guildName = await getGuildName().catch(() => null);
+  const e = embed('✅ Link Status', [
+    `**Discord:** <@${userId}>`,
+    `**Username:** \`${ign}\``,
+    `**Rank:** ${displayRank(profile)}`,
+    `**Bedwars Level:** \`${profile.rank?.level ?? '—'}\``,
+    `**Linked Since:** <t:${Math.floor(at / 1000)}:R>`
+  ].join('\n'), 'primary').setThumbnail(`https://mc-heads.net/avatar/${encodeURIComponent(ign)}/128`);
+  e.setTimestamp(null);
+  if (guildName) e.setFooter({ text: `${guildName} Guild` });
+  return e;
 }
 
 async function link(interaction) {
@@ -88,7 +108,7 @@ async function link(interaction) {
     if (request.userId === interaction.user.id || request.expires < Date.now()) pending.delete(code);
   }
   const code = crypto.randomBytes(4).toString('hex').toUpperCase();
-  pending.set(code, { userId: interaction.user.id, guildId: interaction.guildId, ign, expires: Date.now() + 600_000 });
+  pending.set(code, { userId: interaction.user.id, guildId: interaction.guildId, ign, interaction, expires: Date.now() + 600_000 });
   const botName = cfg().minecraft.username;
   return say(interaction, `Join PikaNetwork as **${ign}** and send this within 10 minutes:\n\`\`\`/msg ${botName} ${code}\`\`\`**Important:** the bot sits in **Bedwars Lobby 1**, so join Bedwars lobby 1 first, then send the message. I will DM you once it is verified.`);
 }
@@ -101,23 +121,33 @@ async function info(interaction) {
   const level = staffLevel(member);
   const ladder = cfg().staff.rankRoleIds;
   const staffRole = level >= 0 && ladder[Math.min(level, ladder.length - 1)];
-  const e = embed(`Info: ${user.username}`).setThumbnail(user.displayAvatarURL({ size: 128 }))
-    .addFields({ name: 'Linked account', value: linked ? `**${linked.ign}** (<t:${Math.floor(linked.at / 1000)}:R>)` : 'Not linked. Use `/link`.' });
-  if (staffRole && member.roles.cache.has(staffRole)) e.addFields({ name: 'Staff rank', value: `<@&${staffRole}>` });
-  if (linked) {
-    e.setThumbnail(`https://mc-heads.net/avatar/${encodeURIComponent(linked.ign)}/128`);
-    try {
-      const profile = member ? (await applyRankRoles(member, linked.ign)).profile : await getProfile(linked.ign);
-      e.addFields(
-        { name: 'Server ranks', value: rankNames(profile).join(', ') || 'None', inline: true },
-        { name: 'Network level', value: String(profile.rank?.level ?? '—'), inline: true },
-        { name: 'Guild', value: profile.clan?.name || 'No guild', inline: true }
-      );
-    } catch (error) {
-      e.addFields({ name: 'Server ranks', value: `Could not load: ${error.message}` });
-    }
+  if (!linked) return interaction.editReply({ embeds: [embed(`Info: ${user.username}`, 'Not linked. Use `/link`.').setThumbnail(user.displayAvatarURL({ size: 128 }))], allowedMentions: { parse: [] } });
+  let e;
+  try {
+    const profile = member ? (await applyRankRoles(member, linked.ign)).profile : await getProfile(linked.ign);
+    e = await linkCard(user.id, linked.ign, linked.at, profile);
+  } catch (error) {
+    e = embed('Link Status', `**Discord:** <@${user.id}>\n**Username:** \`${linked.ign}\`\nCould not load PikaNetwork data: ${error.message}`);
   }
+  if (staffRole && member.roles.cache.has(staffRole)) e.addFields({ name: 'Staff rank', value: `<@&${staffRole}>` });
   return interaction.editReply({ embeds: [e], allowedMentions: { parse: [] } });
+}
+
+async function unlink(interaction) {
+  const target = interaction.options.getUser('member');
+  const isMod = interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) || staffLevel(interaction.member) >= 0;
+  if (target && target.id !== interaction.user.id && !isMod) return say(interaction, '❌ Only staff can unlink other members.');
+  const user = target || interaction.user;
+  const db = links();
+  const current = db.data[user.id];
+  if (!current) return say(interaction, user.id === interaction.user.id ? 'You are not linked.' : `${user.username} is not linked.`);
+  delete db.data[user.id];
+  db.save();
+  const member = await interaction.guild.members.fetch(user.id).catch(() => null);
+  const me = interaction.guild.members.me;
+  const ids = Object.values(cfg().link.rankRoles || {}).filter(id => id && member?.roles.cache.has(id) && interaction.guild.roles.cache.get(id)?.position < me.roles.highest.position);
+  if (ids.length) await member.roles.remove(ids, 'Account unlinked').catch(() => {});
+  return say(interaction, `✅ Unlinked **${current.ign}** from ${user.username}.${ids.length ? ' Rank roles removed.' : ''}`);
 }
 
 module.exports = {
@@ -127,6 +157,8 @@ module.exports = {
     { category: 'Minecraft', data: new SlashCommandBuilder().setName('link').setDescription('Link your Minecraft account')
       .addStringOption(o => o.setName('username').setDescription('Your Minecraft username').setRequired(true)), execute: link },
     { category: 'Minecraft', data: new SlashCommandBuilder().setName('info').setDescription('Show linked account and ranks')
-      .addUserOption(o => o.setName('member').setDescription('Member to look up')), execute: info }
+      .addUserOption(o => o.setName('member').setDescription('Member to look up')), execute: info },
+    { category: 'Minecraft', data: new SlashCommandBuilder().setName('unlink').setDescription('Remove your Minecraft link')
+      .addUserOption(o => o.setName('member').setDescription('Staff only: member to unlink')), execute: unlink }
   ]
 };
