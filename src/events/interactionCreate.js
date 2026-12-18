@@ -13,7 +13,7 @@ module.exports = {
   name: 'interactionCreate',
   async execute(client, interaction) {
     try {
-      // The stats card services own these commands and apply the same Bot Access
+      // The stats card services own these commands and apply the same Moderator role
       // role gate themselves. Exit before the general slash router to avoid a
       // duplicate acknowledgement racing their generated image replies.
       if (interaction.isChatInputCommand() && ['bedwars', 'practice', 'leaderboard'].includes(interaction.commandName)) return;
@@ -112,7 +112,7 @@ module.exports = {
         }
 
         // The Minecraft /guild invite and kick commands are not ordinary prefix
-        // commands; preserve their Bot Access + Guild Command role checks here.
+        // commands; preserve their Moderator role + Guild Command role checks here.
         if (name === 'guild') {
           const accessRoleId = process.env.DISCORD_ACCESS_ROLE_ID || config.discord?.accessRoleId;
           const staffRoleId = process.env.GUILD_COMMAND_ROLE_ID || config.guild?.commandRoleId;
@@ -140,7 +140,7 @@ module.exports = {
           return;
         }
 
-        // Preserve the previous global Bot Access role, while keeping information,
+        // Preserve the previous global Moderator role, while keeping information,
         // XP, invite, and fun add-on commands publicly usable as intended.
         const publicCommands = new Set([
           'guildinfo', 'guildonline', 'transactionhistory', 'guildcontribution',

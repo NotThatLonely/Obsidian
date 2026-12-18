@@ -27,7 +27,7 @@ module.exports = {
     const command = client.commands.get(commandName);
     if (!command) return;
 
-    // Preserve the existing Bot Access role gate for Discord prefix commands.
+    // Preserve the existing Moderator role gate for Discord prefix commands.
     const accessRoleId = process.env.STRANGE_ACCESS_ROLE_ID || config.bot?.strangeAccessRoleId;
     if (!accessRoleId || !message.member?.roles?.cache?.has(accessRoleId)) return;
 

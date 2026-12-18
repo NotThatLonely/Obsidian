@@ -54,7 +54,7 @@ Turn on Developer Mode in Discord, then right-click to copy IDs.
 | `minecraft.username` | The bot's Minecraft name |
 | `discord.clientId`, `discord.guildId` | Application ID and server ID |
 | `discord.*ChannelId` | Channels for chat bridge, logs, welcome and so on |
-| `discord.accessRoleId` | Role allowed to use staff commands |
+| `discord.accessRoleId` | **Moderator role**: members with it can use moderation and staff commands |
 | `guild.owner` | Minecraft name of your guild's owner. The guild name is read from PikaNetwork |
 | `guild.commandRoleId`, `guild.memberRoleId` | Guild staff role and guild member role |
 | `link.rankRoles` | PikaNetwork rank → Discord role |
@@ -121,7 +121,7 @@ If your current install was **not** cloned from Git: clone into a new folder, co
 |---|---|
 | Slash commands missing | Check `clientId` and `guildId`, invite with `applications.commands`, restart |
 | "Used disallowed intents" | Enable both privileged intents |
-| "You do not have permission" | Set `discord.accessRoleId` and give yourself that role |
+| "You do not have permission" | Set `discord.accessRoleId` (the Moderator role) and give yourself that role |
 | Roles are not given | Move the bot's role higher and grant Manage Roles |
 | Stats fail | Check `PIKA_API_KEY` |
 | Minecraft keeps disconnecting | Check username, `auth`, `version` and `MC_LOGIN_PASSWORD` |

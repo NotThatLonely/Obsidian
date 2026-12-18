@@ -55,7 +55,7 @@ module.exports = {
     "guildChatChannelId": "",
     "commandChannelId": "",
     "guildBankChannelId": "",
-    "accessRoleId": "",
+    "accessRoleId": "", // Moderator role: members with it can use moderation and staff commands
     "guildLevelChannelId": "",
     "joinLeaveChannelId": "",
     "logChannelId": "",
