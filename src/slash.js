@@ -247,7 +247,7 @@ function buildCommands(client) {
 
   // Keep custom commands that have no explicit schema as simple optional text inputs.
   for (const [name, command] of client.commands) {
-    if (['ban', 'unban', 'kick', 'to', 'unto', 'lock', 'unlock', 'hide', 'unhide', 'oprole', 'op', 'deop', 'purge', 'say', 'embed', 'panel', 'giveaway', 'guild', 'guildinfo', 'guildonline', 'transactionhistory', 'guildcontribution', 'guildaccept', 'guildremove'].includes(name)) continue;
+    if (['ban', 'unban', 'kick', 'to', 'unto', 'lock', 'unlock', 'hide', 'unhide', 'oprole', 'op', 'deop', 'purge', 'say', 'embed', 'panel', 'giveaway', 'guild', 'guildinfo', 'guildonline', 'transactionhistory', 'guildcontribution', 'guildaccept', 'guildremove', 'help', 'rank', 'lockdown'].includes(name)) continue;
     if (!/^[a-z0-9_-]{1,32}$/.test(name)) continue;
 
     add(name, (command.description || `${name} command`).slice(0, 100), c =>

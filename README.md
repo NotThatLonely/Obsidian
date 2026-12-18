@@ -123,7 +123,7 @@ Settings are in `config.js` under `minecraft.chat`: `discordInvite` (for `.disco
 
 ## More commands
 
-- **Moderation:** `/moderation` (warn, mute, unmute, kick, ban, unban, forceban, forcemute, forceunmute, note, case, cases, addcase, deletecase, hidecase, unhidecase, update, massban, massmute, massunban, view-mutes, view-bans, view-cases, clear-mutes), `/lockdown`, `/panic`, `/slowmode`, `/nick`, `/role`
+- **Moderation:** `/moderation` (warn, mute, unmute, kick, ban, unban, forceban, forcemute, forceunmute, note, case, cases, addcase, deletecase, hidecase, unhidecase, update, massban, massmute, massunban, view-mutes, view-bans, view-cases, clear-mutes), `/panic`, `/slowmode`, `/nick`, `/role`
 - **Stats and info:** `/avatar`, `/skin`, `/friend`, `/snipe`, `/rank`, `/pikanetwork`
 - **Community:** `/boosters`, `/setbirthday`, `/media`, `/messages`, `/xpadmin`, `/signup`
 - **Bot:** `/command` (disable or enable commands), `/estimate`, `/refresh`, `/credits`, `/dashboard`

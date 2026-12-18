@@ -1,5 +1,5 @@
 'use strict';
-// Moderation cases and mass actions, lockdown/panic, utility and community extras.
+// Moderation cases and mass actions, panic, utility and community extras.
 const { SlashCommandBuilder, PermissionFlagsBits: P, ChannelType } = require('discord.js');
 const { store } = require('../utils/store');
 const { cfg, embed, say, staffLevel, isStaff, logCard } = require('../utils/ui');
@@ -53,8 +53,9 @@ async function moderation(interaction, client) {
     case 'warn': {
       if (user.bot) throw new Error('You cannot warn a bot.'); needMember();
       const row = addCase(interaction, user.id, 'Warn', reason);
+      const w = await require('./moderation').recordWarning(target, user.id, reason, interaction.user.id); // same store and limits as /warn
       await user.send(`⚠️ You were warned in **${g.name}**: ${reason}`).catch(() => {});
-      await log(client, interaction, row); return reply(`✅ Case #${row.id}: warned ${user}.`);
+      await log(client, interaction, row); return reply(`✅ Case #${row.id}: warned ${user} (${w.total} warning${w.total === 1 ? '' : 's'}). Automatic action: ${w.action}.`);
     }
     case 'mute': {
       needMember();
@@ -223,16 +224,8 @@ async function onJoin(member) {
   if (rec.until > Date.now() && member.moderatable) await member.timeout(rec.until - Date.now(), rec.reason).catch(() => {});
 }
 
-// ------------------------------------------------------------------ lockdown / panic / slowmode / nick / role
+// ------------------------------------------------------------------ panic / slowmode / nick / role
 const textual = c => c && [ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(c.type);
-async function lockdown(interaction) {
-  const channel = interaction.options.getChannel('channel') || interaction.channel;
-  if (!textual(channel)) return fail(interaction, 'Pick a text channel.');
-  const everyone = interaction.guild.roles.everyone;
-  const locked = channel.permissionOverwrites.cache.get(everyone.id)?.deny.has(P.SendMessages);
-  await channel.permissionOverwrites.edit(everyone, { SendMessages: locked ? null : false }, { reason: `Lockdown by ${interaction.user.tag}` });
-  return say(interaction, locked ? `🔓 ${channel} is unlocked.` : `🔒 ${channel} is locked.`);
-}
 async function panic(interaction) {
   const sub = interaction.options.getSubcommand(); const g = interaction.guild; const st = store('panic');
   await interaction.deferReply({ flags: 64 });
@@ -415,7 +408,6 @@ async function xpadmin(interaction, client) {
   if (sub === 'add') rec.xp = (rec.xp || 0) + n; else if (sub === 'remove') rec.xp = Math.max(0, (rec.xp || 0) - n); else if (sub === 'set') rec.xp = n; else rec.xp = 0;
   await add.files.levels.save(); return say(interaction, `✅ ${u.username} now has ${rec.xp} XP (level ${add.getLevel(rec.xp).level}).`);
 }
-const rank = (i, client) => client.legacyAddons ? client.legacyAddons.commandRank(i) : fail(i, 'The XP add-on is off.');
 
 // /signup
 async function signup(interaction) {
@@ -445,7 +437,6 @@ const sub = (b, name, desc, fn) => b.addSubcommand(s => { s.setName(name).setDes
 
 const commands = [
   c('Moderation', modBuilder(), moderation, staffOnly),
-  c('Moderation', ch(make('lockdown', 'Lock or unlock a channel').setDefaultMemberPermissions(P.ManageChannels)), lockdown, m => isStaff(m) || m.permissions.has(P.ManageChannels)),
   c('Moderation', (() => { const b = make('panic', 'Emergency server lockdown').setDefaultMemberPermissions(P.Administrator); sub(b, 'activate', 'Lock every text channel and raise verification'); sub(b, 'lift', 'Restore normal settings'); return b; })(), panic, adminOnly),
   c('Moderation', ch(make('slowmode', 'Set channel slowmode').setDefaultMemberPermissions(P.ManageChannels).addStringOption(o => opt(o, 'duration', '5s, 2m, 1h or 0 to disable'))), slowmode, m => isStaff(m) || m.permissions.has(P.ManageChannels)),
   c('Moderation', (() => { const b = make('nick', 'Manage nicknames').setDefaultMemberPermissions(P.ManageNicknames); sub(b, 'set', 'Set a nickname', s => { s.addUserOption(o => opt(o, 'user', 'Member')); s.addStringOption(o => opt(o, 'nickname', 'New nickname').setMaxLength(32)); }); sub(b, 'reset', 'Reset a nickname', s => s.addUserOption(o => opt(o, 'user', 'Member'))); return b; })(), nick, m => isStaff(m) || m.permissions.has(P.ManageNicknames)),
@@ -457,7 +448,6 @@ const commands = [
   c('Statistics', make('skin', 'Show the full skin of a player').addStringOption(o => opt(o, 'username', 'Minecraft username')), skin),
   c('Statistics', make('friend', 'Show the friend list of a PikaNetwork player').addStringOption(o => opt(o, 'username', 'Minecraft username (default: your linked account)', false)), friend),
   c('Statistics', (() => { const b = make('snipe', 'Keep a personal list of players to snipe'); sub(b, 'add', 'Add a username', s => s.addStringOption(o => opt(o, 'username', 'Minecraft username'))); sub(b, 'remove', 'Remove a username', s => s.addStringOption(o => opt(o, 'username', 'Minecraft username'))); sub(b, 'list', 'Show your list'); return b; })(), snipe),
-  c('Statistics', make('rank', "View a user's level and XP").addUserOption(o => opt(o, 'member', 'Member', false)), rank),
   c('Community', make('boosters', "Show who's boosting the server"), boosters),
   c('Community', make('setbirthday', 'Set your birthday (MM-DD, no year)').addStringOption(o => opt(o, 'date', 'e.g. 04-15')), setbirthday),
   c('Community', make('media', 'Ping the media role in the media channel').addBooleanOption(o => opt(o, 'reset', 'Clear the cooldown (staff)', false)), media),

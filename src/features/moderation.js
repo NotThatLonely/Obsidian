@@ -7,22 +7,13 @@ const { cfg, embed, say, staffLevel, isStaff, logCard } = require('../utils/ui')
 const warns = () => store('warnings');
 const trapState = () => store('trap');
 
-async function warn(interaction, client) {
-  const user = interaction.options.getUser('member');
-  const reason = interaction.options.getString('reason');
-  const member = await interaction.guild.members.fetch(user.id).catch(() => null);
-  if (user.id === interaction.user.id || user.bot) return say(interaction, '❌ You cannot warn that user.');
-  if (member && (member.id === interaction.guild.ownerId || (staffLevel(member) >= 0 && staffLevel(member) >= staffLevel(interaction.member))
-    || (interaction.guild.ownerId !== interaction.user.id && member.roles.highest.position >= interaction.member.roles.highest.position))) {
-    return say(interaction, '❌ You cannot warn someone with an equal or higher rank.');
-  }
-  await interaction.deferReply({ flags: 64 });
+// Stores a warning and applies the automatic timeout or kick. Also used by /moderation warn.
+async function recordWarning(member, userId, reason, byId) {
   const db = warns();
-  const list = db.data[user.id] ||= [];
+  const list = db.data[userId] ||= [];
   const id = (list.at(-1)?.id || 0) + 1;
-  list.push({ id, reason, by: interaction.user.id, at: Date.now() });
+  list.push({ id, reason, by: byId, at: Date.now() });
   db.save();
-
   const rules = cfg().warnings;
   let action = 'None';
   try {
@@ -34,7 +25,21 @@ async function warn(interaction, client) {
       action = `Timed out for ${rules.timeoutMinutes} minutes`;
     }
   } catch (error) { action = `Failed: ${error.message}`; }
+  return { id, total: list.length, action };
+}
 
+async function warn(interaction, client) {
+  const user = interaction.options.getUser('member');
+  const reason = interaction.options.getString('reason');
+  const member = await interaction.guild.members.fetch(user.id).catch(() => null);
+  if (user.id === interaction.user.id || user.bot) return say(interaction, '❌ You cannot warn that user.');
+  if (member && (member.id === interaction.guild.ownerId || (staffLevel(member) >= 0 && staffLevel(member) >= staffLevel(interaction.member))
+    || (interaction.guild.ownerId !== interaction.user.id && member.roles.highest.position >= interaction.member.roles.highest.position))) {
+    return say(interaction, '❌ You cannot warn someone with an equal or higher rank.');
+  }
+  await interaction.deferReply({ flags: 64 });
+  const { id, total, action } = await recordWarning(member, user.id, reason, interaction.user.id);
+  const list = { length: total };
   await user.send(`⚠️ You were warned in **${interaction.guild.name}**: ${reason}`).catch(() => {});
   await interaction.editReply({ content: `✅ Warned ${user} (warning #${id}, ${list.length} total). Automatic action: ${action}.`, allowedMentions: { parse: [] } });
   await logCard(client, rules.logChannelId, {
@@ -125,6 +130,7 @@ const member = o => o.setName('member').setDescription('Member').setRequired(tru
 const mod = (data, execute) => ({ category: 'Moderation', data, execute, can: isStaff });
 
 module.exports = {
+  recordWarning,
   handleTrap,
   ensureTrapWarning,
   commands: [
