@@ -2,8 +2,35 @@
 // Registry and event wiring for the newer features.
 const files = ['link', 'recap', 'staff', 'moderation', 'community', 'server', 'counting', 'extra', 'help'];
 let commands;
+let customModules;
+// Your own features: every .js file in src/custom (not starting with _) is loaded. A broken file is skipped, it never stops the bot.
+function custom() {
+  if (customModules) return customModules;
+  customModules = [];
+  const dir = require('node:path').join(__dirname, '..', 'custom');
+  let names = [];
+  try { names = require('node:fs').readdirSync(dir).filter(n => n.endsWith('.js') && !n.startsWith('_')); } catch { /* no folder */ }
+  for (const name of names) {
+    try {
+      const mod = require(require('node:path').join(dir, name));
+      if (!Array.isArray(mod.commands) && typeof mod.start !== 'function') throw new Error('export { commands: [...] } or { start(client) }');
+      customModules.push({ name, mod });
+    } catch (error) { console.warn(`[Custom] Skipped ${name}: ${error.message}`); }
+  }
+  if (customModules.length) console.log(`[Custom] Loaded: ${customModules.map(m => m.name).join(', ')}`);
+  return customModules;
+}
 function load() {
-  if (!commands) commands = new Map(files.flatMap(f => require(`./${f}`).commands).map(c => [c.data.name, c]));
+  if (!commands) {
+    commands = new Map(files.flatMap(f => require(`./${f}`).commands).map(c => [c.data.name, c]));
+    for (const { name, mod } of custom()) {
+      for (const c of mod.commands || []) {
+        if (!c?.data?.name || typeof c.execute !== 'function') { console.warn(`[Custom] ${name}: a command needs data and execute`); continue; }
+        if (commands.has(c.data.name)) { console.warn(`[Custom] ${name}: /${c.data.name} already exists, skipped`); continue; }
+        commands.set(c.data.name, { category: 'Custom', ...c });
+      }
+    }
+  }
   return commands;
 }
 const get = name => load().get(name);
@@ -43,6 +70,7 @@ function start(client) {
   const counters = safely('Counters', () => server.updateCounters(client));
   const trap = safely('Trap', () => moderation.ensureTrapWarning(client));
   const birthdays = safely('Birthdays', () => require('./extra').runBirthdays(client));
+  for (const { name, mod } of custom()) { try { mod.start?.(client); } catch (error) { console.warn(`[Custom] ${name} start failed: ${error.message}`); } }
   client.once('ready', () => {
     reminders(); counters(); trap(); birthdays();
     setInterval(reminders, 30_000).unref();
