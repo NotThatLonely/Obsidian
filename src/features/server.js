@@ -24,10 +24,21 @@ async function status(interaction, client) {
 async function guildgui(interaction) {
   const gui = require('../minecraft/guildgui');
   const sub = interaction.options.getSubcommand();
-  const names = { guildInfoSlot: 'Guild info', membersSlot: 'Members', contributionSlot: 'Contribution', contributionModeSlot: 'Contribution mode switch', bankTransactionsSlot: 'Bank transactions', firstTransactionSlot: 'Transaction list item', membersLeaderSlot: 'Members: leader head', membersNextPageSlot: 'Members: next page' };
+  const names = { guildInfoSlot: 'Guild info', membersSlot: 'Members', contributionSlot: 'Contribution', contributionModeSlot: 'Contribution mode switch', bankTransactionsSlot: 'Bank transactions', firstTransactionSlot: 'Transaction list item', membersLeaderSlot: 'Members: leader head', membersNextPageSlot: 'Members: next page', guildTreeSlot: 'Guild Tree', guildShopSlot: 'Guild Shop', alchemistSlot: 'Guild Alchemist', treeScrollUpSlot: 'Guild Tree: scroll up', treeScrollDownSlot: 'Guild Tree: scroll down' };
   if (sub === 'show') {
     const lines = Object.keys(gui.DEFAULTS).map(k => `**${names[k]}:** ${gui.slot(k)}${gui.slot(k) === gui.DEFAULTS[k] ? ' (default)' : ` (set; default ${gui.DEFAULTS[k]})`}`);
     return say(interaction, '', { embeds: [embed('Guild menu slots', lines.join('\n'))] });
+  }
+  if (sub === 'dump') {
+    await interaction.deferReply({ flags: 64 });
+    try {
+      const pages = await gui.dumpPurchaseMenus(require('../services/minecraft').getBot());
+      const text = pages.map(p => `===== ${p.label} | window: ${p.title} =====\n` + (p.items.length ? p.items.map(i => `[slot ${i.slot}] ${i.item} x${i.count} | ${i.name}\n` + i.lore.map(l => `    ${l}`).join('\n') + `\n    RAW name: ${JSON.stringify(i.nameRaw)}\n    RAW lore: ${JSON.stringify(i.loreRaw)}`).join('\n') : '(nothing)')).join('\n\n');
+      console.log('[guildgui dump]\n' + text);
+      return interaction.editReply({ content: `✅ Saw ${pages.length} windows. Send this file back.`, files: [new AttachmentBuilder(Buffer.from(text, 'utf8'), { name: 'guild-menu-dump.txt' })] });
+    } catch (error) {
+      return interaction.editReply({ content: `❌ ${error.message}` });
+    }
   }
   await interaction.deferReply({ flags: 64 });
   try {
@@ -101,7 +112,8 @@ module.exports = {
     { category: 'Server', data: new SlashCommandBuilder().setName('status').setDescription('Show bot health'), execute: status, can: isStaff },
     { category: 'Server', data: new SlashCommandBuilder().setName('guildgui').setDescription('Check the in-game guild menu slots the bot uses (changes nothing)')
       .addSubcommand(x => x.setName('test').setDescription('Open /g in game and check every configured slot'))
-      .addSubcommand(x => x.setName('show').setDescription('Show the slots in use')),
+      .addSubcommand(x => x.setName('show').setDescription('Show the slots in use'))
+      .addSubcommand(x => x.setName('dump').setDescription('Open Guild Tree, Shop and Alchemist and save every item as a text file (read only)')),
       execute: guildgui, can: m => m.permissions.has('Administrator') || m.id === m.guild.ownerId || isStaff(m) },
     { category: 'Server', data: new SlashCommandBuilder().setName('backup').setDescription('Back up or restore bot data (server owner)')
       .addSubcommand(s => s.setName('create').setDescription('Download a backup'))

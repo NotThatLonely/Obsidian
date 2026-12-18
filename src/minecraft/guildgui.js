@@ -7,19 +7,24 @@ const settings = require('../utils/settings');
 const DEFAULTS = {
   guildInfoSlot: 19,        // /g menu: guild info item (read by /guildinfo)
   membersSlot: 28,          // /g menu: Members button (read by /guildonline)
-  contributionSlot: 41,     // /g menu: Contribution button
+  contributionSlot: 40,     // /g menu: Guild Contributors button
   contributionModeSlot: 48, // contribution GUI: Total / Monthly / Yearly switch
   bankTransactionsSlot: 34, // /g menu: Bank Transactions button
   firstTransactionSlot: 31, // bank GUI: item that holds the transaction list
   membersLeaderSlot: 13,    // members GUI: guild leader head (page 1)
-  membersNextPageSlot: 52   // members GUI: next page arrow
+  membersNextPageSlot: 52,  // members GUI: next page arrow
+  guildTreeSlot: 25,        // /g menu: Guild Tree
+  guildShopSlot: 32,        // /g menu: Guild Shop
+  alchemistSlot: 33,        // /g menu: Guild Alchemist
+  treeScrollUpSlot: 8,      // guild tree GUI: scroll up arrow (moves one row)
+  treeScrollDownSlot: 17    // guild tree GUI: scroll down arrow
 };
 
 // What each slot should look like, used by /guildgui test. Words are matched in the item name or lore.
 const EXPECT = {
   guildInfoSlot: { menu: 'menu', words: ['guild info', 'information', 'info'] },
   membersSlot: { menu: 'menu', words: ['member'] },
-  contributionSlot: { menu: 'menu', words: ['contribution'] },
+  contributionSlot: { menu: 'menu', words: ['contribut'] },
   bankTransactionsSlot: { menu: 'menu', words: ['transaction', 'bank'] }
 };
 
@@ -73,4 +78,60 @@ async function test(bot) {
   return { title, rows, items, suggest, other: Object.keys(DEFAULTS).filter(k => !EXPECT[k]).map(k => ({ key: k, slot: slot(k), isDefault: slot(k) === DEFAULTS[k] })) };
 }
 
-module.exports = { DEFAULTS, slot, test };
+// ---------------------------------------------------------------- raw dump (used to learn the purchase menus)
+function rawItem(it, i) {
+  let nbt = null;
+  try { nbt = require('prismarine-nbt').simplify(it.nbt); } catch { /* no nbt */ }
+  const lore = Array.isArray(nbt?.display?.Lore) ? nbt.display.Lore.map(l => String(l)) : [];
+  return { slot: i, item: it.name, count: it.count, name: itemName(it), nameRaw: nbt?.display?.Name ?? null, lore: lore.map(clean), loreRaw: lore };
+}
+function dumpWindow(win, label) {
+  const items = [];
+  for (let i = 0; i < Math.min(54, win.inventoryStart ?? 54); i++) if (win.slots[i]) items.push(rawItem(win.slots[i], i));
+  return { label, title: clean(win.title), items };
+}
+const signature = d => JSON.stringify(d.items.map(i => [i.slot, i.name, i.lore.join('|')]));
+
+// Opens /g, clicks Guild Tree (scrolling down until it stops, then up), Guild Shop and Guild Alchemist,
+// and returns everything it saw as plain data. Reads only: the only clicks are the menu and scroll buttons.
+async function dumpPurchaseMenus(bot) {
+  if (!bot?.entity) throw new Error('The Minecraft bot is not logged in.');
+  const out = [];
+  const openMenu = async () => {
+    try { if (bot.currentWindow) bot.closeWindow(bot.currentWindow); } catch { /* ignore */ }
+    await sleep(600);
+    bot.chat('/g');
+    await sleep(1800);
+    if (!bot.currentWindow) throw new Error('The /g menu did not open.');
+  };
+  const click = async (n, wait = 1300) => { await bot.clickWindow(n, 0, 0); await sleep(wait); if (!bot.currentWindow) throw new Error(`Nothing is open after clicking slot ${n}.`); return bot.currentWindow; };
+
+  await openMenu();
+  out.push(dumpWindow(bot.currentWindow, 'Guild menu (/g)'));
+
+  // Guild Tree: page 1, then down until the page stops changing, then up.
+  let win = await click(slot('guildTreeSlot'));
+  let last = dumpWindow(win, 'Guild Tree page 1'); out.push(last);
+  for (let n = 1; n <= 10; n++) {
+    win = await click(slot('treeScrollDownSlot'), 900);
+    const d = dumpWindow(win, `Guild Tree after scroll down ${n}`);
+    if (signature(d) === signature(last)) { out.push({ label: `Guild Tree: scroll down ${n} changed nothing (bottom reached)`, title: d.title, items: [] }); break; }
+    out.push(d); last = d;
+  }
+  for (let n = 1; n <= 3; n++) {
+    win = await click(slot('treeScrollUpSlot'), 900);
+    out.push(dumpWindow(win, `Guild Tree after scroll up ${n}`));
+  }
+
+  await openMenu();
+  win = await click(slot('guildShopSlot'));
+  out.push(dumpWindow(win, 'Guild Shop'));
+
+  await openMenu();
+  win = await click(slot('alchemistSlot'));
+  out.push(dumpWindow(win, 'Guild Alchemist'));
+  try { bot.closeWindow(bot.currentWindow); } catch { /* ignore */ }
+  return out;
+}
+
+module.exports = { DEFAULTS, slot, test, dumpPurchaseMenus };

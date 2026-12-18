@@ -2,7 +2,7 @@
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const gui = require('./guildgui');
-// Slots come from guildgui (defaults 41 and 48, optional override in minecraft.guildGui).
+// Slots come from guildgui (defaults 40 and 48, optional override in minecraft.guildGui).
 const slotMenu = () => gui.slot('contributionSlot');
 const slotMode = () => gui.slot('contributionModeSlot');
 const GUI_SIZE = 54;

@@ -52,12 +52,17 @@ module.exports = {
     "guildGui": { // ADVANCED. Slots of the in-game /g menu. These are the working defaults: only change one if PikaNetwork moves a button, then test with /guildgui test
       "guildInfoSlot": 19,
       "membersSlot": 28,
-      "contributionSlot": 41,
+      "contributionSlot": 40,
       "contributionModeSlot": 48,
       "bankTransactionsSlot": 34,
       "firstTransactionSlot": 31,
       "membersLeaderSlot": 13,
-      "membersNextPageSlot": 52
+      "membersNextPageSlot": 52,
+      "guildTreeSlot": 25,
+      "guildShopSlot": 32,
+      "alchemistSlot": 33,
+      "treeScrollUpSlot": 8,
+      "treeScrollDownSlot": 17
     },
     "lobbySelector": {
       "enabled": true,
