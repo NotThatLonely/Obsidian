@@ -38,6 +38,17 @@ module.exports = {
     "debugChat": false,
     "loginCommand": "login",
     "targetServerCommand": "server bedwars",
+    "chat": {
+      "enabled": true,
+      "prefix": ".", // guild chat commands start with this: .help .bedwars .practice .guild ...
+      "discordInvite": "", // shown by .discord, for example https://discord.gg/yourcode
+      "colored": true, // colored replies in game. Needs a rank that may use color codes in guild chat
+      "colorChar": "&", // character that starts a color code. Try "\u00a7" if "&" shows up as text
+      "cooldownSeconds": 3, // per player, stops spam
+      "maxLineLength": 90, // PikaNetwork drops the connection for chat lines over 100 characters
+      "lineDelayMs": 900, // pause between lines of one reply
+      "commands": { "help": true, "ping": true, "status": true, "discord": true, "bedwars": true, "practice": true, "guild": true, "contributions": true, "deposits": true, "punishment": true }
+    },
     "lobbySelector": {
       "enabled": true,
       "command": "lobbyselector",

@@ -488,15 +488,8 @@ async function handleCardInteraction(interaction) {
 // ===============================
 
 function minecraftReply(bot, message) {
-  if (!bot || !bot.entity) return false;
-  const safe = String(message).replace(/[\r\n]/g, ' ').slice(0, 220);
-  try {
-    bot.chat(`/g c ${safe}`);
-    return true;
-  } catch (error) {
-    console.error('[Guild stats] Could not send guild chat response:', error.message);
-    return false;
-  }
+  // Goes through the safe sender: lines over 100 characters get the account kicked.
+  return require('../minecraft/chatcommands').guildSay(bot, [String(message).replace(/[\r\n]/g, ' ')]);
 }
 
 function parseGuildMessage(raw) {

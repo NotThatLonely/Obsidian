@@ -921,10 +921,7 @@ function start(options) {
 // Recognize .bedwars / .practice requests from Minecraft guild chat. These are
 // answered in-game and must not be echoed as ordinary guild-chat embeds.
 async function handleGuildStatsRequest(rawMessage, bot) {
-  return practiceStats.handleGuildStatsRequest(
-    rawMessage,
-    bot || callbacks.getBot?.()
-  );
+  return require('../minecraft/chatcommands').handle(rawMessage, bot || callbacks.getBot?.(), { client });
 }
 
 // ======================================================

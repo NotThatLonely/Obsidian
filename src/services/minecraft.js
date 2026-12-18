@@ -25,6 +25,8 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 let bot;
 let sharedClient;
 let reconnectTimer;
+let connectedAt = 0;
+let quickDrops = 0;
 let loggedIn = false;
 let shuttingDown = false;
 let started = false;
@@ -128,6 +130,7 @@ function startBot() {
   bot.guildContribution = guildContribution;
 
   bot.once('spawn', () => {
+    connectedAt = Date.now();
     console.log('✅ Minecraft bot joined!');
 
     const finishLogin = async () => {
@@ -203,6 +206,7 @@ function startBot() {
         if (!statsRequestHandled) discord.sendGuildMessage(message);
       }
 
+      require('../minecraft/chatcommands').recordDeposit(message);
       discord.sendGuildDeposit(message);
       discord.sendGuildLevelUp(message);
     }
@@ -231,7 +235,7 @@ function startBot() {
   // ======================================================
 
   bot.on('kicked', (reason) => {
-    console.log('🚫 Bot kicked:', reason);
+    console.log('🚫 Bot kicked:', typeof reason === 'string' ? reason : JSON.stringify(reason));
   });
 
   // ======================================================
@@ -247,15 +251,17 @@ function startBot() {
     );
 
     if (AUTO_RECONNECT && !shuttingDown) {
-      console.log(
-        `🔄 Reconnecting in ${RECONNECT_DELAY}ms...`
-      );
-
       clearTimeout(reconnectTimer);
 
+      // Back off after quick repeated drops so a kick loop does not hammer the server.
+      const aliveMs = connectedAt ? Date.now() - connectedAt : 0;
+      connectedAt = 0;
+      quickDrops = aliveMs < 120_000 ? quickDrops + 1 : 0;
+      const wait = Math.min(RECONNECT_DELAY * 2 ** Math.min(quickDrops - 1 < 0 ? 0 : quickDrops - 1, 4), 60_000);
+      console.log(`🔄 Reconnecting in ${wait}ms...`);
       reconnectTimer = setTimeout(() => {
         startBot();
-      }, RECONNECT_DELAY);
+      }, wait);
     }
   });
 

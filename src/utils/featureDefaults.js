@@ -1,6 +1,7 @@
 'use strict';
 // Defaults for settings that older config.js files do not have. Edit config.js, not this file.
 module.exports = {
+  minecraft: { chat: { enabled: true, prefix: '.', discordInvite: '', colored: true, colorChar: '&', cooldownSeconds: 3, maxLineLength: 90, lineDelayMs: 900, commands: { help: true, ping: true, status: true, discord: true, bedwars: true, practice: true, guild: true, contributions: true, deposits: true, punishment: true } } },
   link: { enabled: true, whisperPattern: '', rankRoles: { VIP: '', ELITE: '', TITAN: '' } },
   guildBan: { logChannelId: '' },
   staff: { rankRoleIds: [], logChannelId: '' },

@@ -115,12 +115,19 @@ New settings have built-in defaults, so an older `config.js` keeps working.
 
 If your current install was **not** cloned from Git: clone into a new folder, copy `config.js`, `.env` and `data/` into it, run `npm install`, and start it from there. Keep the old folder until the new one works.
 
+## Guild chat commands (in game)
+
+Members type these in guild chat and the bot answers in colors: `.help`, `.ping`, `.status`, `.discord`, `.bedwars <name> [interval] [mode]`, `.practice <name> [interval]`, `.guild [name]` (also `.guild <name> members` and `.guild find <name>`), `.contributions [name]`, `.deposits [name]` and `.punishment <name>`.
+
+Settings are in `config.js` under `minecraft.chat`: `discordInvite` (for `.discord`), `colored` and `colorChar`, `prefix`, `cooldownSeconds` and a switch for each command. If colors show as text like `&6`, set `colored` to `false` or try `colorChar` `"\u00a7"`. Replies are split into short lines because PikaNetwork disconnects an account that sends a chat line over 100 characters.
+
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
 | Slash commands missing | Check `clientId` and `guildId`, invite with `applications.commands`, restart |
 | "Used disallowed intents" | Enable both privileged intents |
+| Bot gets kicked with "internal error" | Update to the latest version: long guild chat replies were the cause. Keep `minecraft.chat.maxLineLength` at 90 or less |
 | "You do not have permission" | Set `discord.accessRoleId` (the Moderator role) and give yourself that role |
 | Roles are not given | Move the bot's role higher and grant Manage Roles |
 | Stats fail | Check `PIKA_API_KEY` |
