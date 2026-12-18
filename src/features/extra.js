@@ -2,30 +2,21 @@
 // Moderation cases and mass actions, panic, utility and community extras.
 const { SlashCommandBuilder, PermissionFlagsBits: P, ChannelType } = require('discord.js');
 const { store } = require('../utils/store');
-const { cfg, embed, say, staffLevel, isStaff, logCard } = require('../utils/ui');
+const { cfg, embed, card, say, staffLevel, isStaff, logCard } = require('../utils/ui');
 const { parseDuration } = require('./duration');
 
-const cases = () => { const d = store('cases').data; d.next ||= 1; d.list ||= []; return d; };
-const saveCases = () => store('cases').save();
 const IDS = /\d{15,21}/g;
 const admin = m => m?.permissions?.has(P.Administrator);
-const mod = m => isStaff(m) || m?.permissions?.has(P.ModerateMembers);
 const when = ms => `<t:${Math.floor(ms / 1000)}:d>`;
 const opt = (o, n, d, req = true) => o.setName(n).setDescription(d).setRequired(req);
 
-function addCase(interaction, userId, type, reason) {
-  const d = cases();
-  const row = { id: d.next++, user: userId, type, reason: reason || 'No reason', by: interaction.user.id, at: Date.now(), hidden: false };
-  d.list.push(row); saveCases();
-  return row;
-}
-async function log(client, interaction, row, tone = 'warning') {
+async function log(client, interaction, userId, type, reason, tone = 'warning') {
   await logCard(client, cfg().warnings.logChannelId, {
-    author: `MODERATION • ${row.type.toUpperCase()}`, title: `Case #${row.id}: ${row.type}`, description: `<@${row.user}> (${row.user})`, tone,
-    fields: [['🛠 By', `<@${row.by}>`], ['📝 Reason', row.reason, false]]
+    author: `MODERATION • ${type.toUpperCase()}`, title: type, description: `<@${userId}> (${userId})`, tone,
+    fields: [['🛠 By', `<@${interaction.user.id}>`], ['📝 Reason', reason, false]]
   });
 }
-// A moderator cannot act on the owner, themselves, a bot-equal role, or an equal/higher rank.
+// A moderator cannot act on the owner, themselves, or an equal/higher rank.
 function blocked(interaction, member) {
   if (!member) return null;
   if (member.id === interaction.user.id) return 'You cannot act on yourself.';
@@ -35,119 +26,53 @@ function blocked(interaction, member) {
   return null;
 }
 const ids = text => [...new Set(String(text).match(IDS) || [])];
+// Public reply (everyone can see it); the default say() is only visible to the user.
+const pub = (i, payload) => { const p = { allowedMentions: { parse: [] }, ...payload }; return i.deferred || i.replied ? i.editReply(p) : i.reply(p); };
 const fail = (i, t) => say(i, `❌ ${t}`);
 
-// ------------------------------------------------------------------ /moderation
-const MS = { mute: 'Muted', forcemute: 'Muted (by ID)' };
+// ------------------------------------------------------------------ force / mass moderation (top-level commands)
 async function moderation(interaction, client) {
-  const sub = interaction.options.getSubcommand();
+  const sub = interaction.commandName;
   const g = interaction.guild;
-  const user = interaction.options.getUser('user');
   const reason = interaction.options.getString('reason') || 'No reason';
   await interaction.deferReply({ flags: 64 });
   const reply = t => interaction.editReply({ content: t, allowedMentions: { parse: [] } });
-  const target = user ? await g.members.fetch(user.id).catch(() => null) : null;
-  const needMember = () => { if (!target) throw new Error('That user is not in this server. Use the force variant with their ID.'); const b = blocked(interaction, target); if (b) throw new Error(b); };
+  const one = () => { const id = ids(interaction.options.getString('id'))[0]; if (!id) throw new Error('Give a valid user ID.'); return id; };
 
   switch (sub) {
-    case 'warn': {
-      if (user.bot) throw new Error('You cannot warn a bot.'); needMember();
-      const row = addCase(interaction, user.id, 'Warn', reason);
-      const w = await require('./moderation').recordWarning(target, user.id, reason, interaction.user.id); // same store and limits as /warn
-      await user.send(`⚠️ You were warned in **${g.name}**: ${reason}`).catch(() => {});
-      await log(client, interaction, row); return reply(`✅ Case #${row.id}: warned ${user} (${w.total} warning${w.total === 1 ? '' : 's'}). Automatic action: ${w.action}.`);
-    }
-    case 'mute': {
-      needMember();
-      const ms = parseDuration(interaction.options.getString('duration'));
-      if (!ms) throw new Error('Use a duration such as 30m, 2h or 1d.');
-      if (ms > 28 * 86400_000) throw new Error('Mutes cannot be longer than 28 days.');
-      if (!target.moderatable) throw new Error('I cannot mute that member (check role order).');
-      await target.timeout(ms, reason);
-      const row = addCase(interaction, user.id, 'Mute', `${reason} (${interaction.options.getString('duration')})`);
-      await log(client, interaction, row); return reply(`✅ Case #${row.id}: muted ${user} until <t:${Math.floor((Date.now() + ms) / 1000)}:f>.`);
-    }
-    case 'unmute': {
-      needMember(); await target.timeout(null, reason);
-      const row = addCase(interaction, user.id, 'Unmute', reason); await log(client, interaction, row, 'success');
-      return reply(`✅ Case #${row.id}: unmuted ${user}.`);
-    }
-    case 'kick': {
-      needMember(); if (!target.kickable) throw new Error('I cannot kick that member (check role order).');
-      await user.send(`You were kicked from **${g.name}**: ${reason}`).catch(() => {});
-      await target.kick(reason); const row = addCase(interaction, user.id, 'Kick', reason); await log(client, interaction, row);
-      return reply(`✅ Case #${row.id}: kicked ${user}.`);
-    }
-    case 'ban': {
-      if (target) { needMember(); if (!target.bannable) throw new Error('I cannot ban that member (check role order).'); }
-      await user.send(`You were banned from **${g.name}**: ${reason}`).catch(() => {});
-      await g.members.ban(user.id, { reason, deleteMessageSeconds: 0 }); const row = addCase(interaction, user.id, 'Ban', reason); await log(client, interaction, row, 'danger');
-      return reply(`✅ Case #${row.id}: banned ${user}.`);
-    }
-    case 'unban': case 'forceunban': {
-      const id = ids(interaction.options.getString('id'))[0]; if (!id) throw new Error('Give a valid user ID.');
-      await g.bans.remove(id, reason); const row = addCase(interaction, id, 'Unban', reason); await log(client, interaction, row, 'success');
-      return reply(`✅ Case #${row.id}: unbanned <@${id}>.`);
-    }
     case 'forceban': {
-      const id = ids(interaction.options.getString('id'))[0]; if (!id) throw new Error('Give a valid user ID.');
+      const id = one();
       const m = await g.members.fetch(id).catch(() => null); if (m) { const b = blocked(interaction, m); if (b) throw new Error(b); }
-      await g.members.ban(id, { reason }); const row = addCase(interaction, id, 'Ban', `${reason} (by ID)`); await log(client, interaction, row, 'danger');
-      return reply(`✅ Case #${row.id}: banned <@${id}>.`);
+      await g.members.ban(id, { reason }); await log(client, interaction, id, 'Ban', `${reason} (by ID)`, 'danger');
+      return reply(`✅ Banned <@${id}>.`);
     }
     case 'forcemute': {
-      const id = ids(interaction.options.getString('id'))[0]; if (!id) throw new Error('Give a valid user ID.');
+      const id = one();
       const ms = parseDuration(interaction.options.getString('duration')); if (!ms || ms > 28 * 86400_000) throw new Error('Use a duration up to 28d.');
       const m = await g.members.fetch(id).catch(() => null);
       if (m) { const b = blocked(interaction, m); if (b) throw new Error(b); await m.timeout(ms, reason); }
       else { const p = store('pendingmutes'); p.data[id] = { until: Date.now() + ms, reason }; p.save(); }
-      const row = addCase(interaction, id, 'Mute', `${reason} (by ID)`); await log(client, interaction, row);
-      return reply(`✅ Case #${row.id}: ${m ? 'muted' : 'will mute on join'} <@${id}>.`);
+      await log(client, interaction, id, 'Mute', `${reason} (by ID)`);
+      return reply(`✅ ${m ? 'Muted' : 'Will mute on join:'} <@${id}>.`);
     }
     case 'forceunmute': {
-      const id = ids(interaction.options.getString('id'))[0]; if (!id) throw new Error('Give a valid user ID.');
+      const id = one();
       const m = await g.members.fetch(id).catch(() => null); if (m) await m.timeout(null, reason);
       const p = store('pendingmutes'); delete p.data[id]; p.save();
-      const row = addCase(interaction, id, 'Unmute', reason); await log(client, interaction, row, 'success');
-      return reply(`✅ Case #${row.id}: unmuted <@${id}>.`);
-    }
-    case 'note': {
-      const row = addCase(interaction, user.id, 'Note', reason); return reply(`📝 Case #${row.id}: note added for ${user}.`);
-    }
-    case 'addcase': {
-      const row = addCase(interaction, user.id, interaction.options.getString('type'), reason); await log(client, interaction, row);
-      return reply(`✅ Case #${row.id} added for ${user}.`);
-    }
-    case 'case': case 'deletecase': case 'hidecase': case 'unhidecase': case 'update': {
-      const d = cases(); const id = interaction.options.getInteger('id'); const row = d.list.find(c => c.id === id);
-      if (!row) throw new Error('No case with that number.');
-      if (sub === 'case') return interaction.editReply({ embeds: [caseEmbed(row)], allowedMentions: { parse: [] } });
-      if (sub === 'deletecase') d.list.splice(d.list.indexOf(row), 1);
-      if (sub === 'hidecase') row.hidden = true;
-      if (sub === 'unhidecase') row.hidden = false;
-      if (sub === 'update') row.reason = interaction.options.getString('reason');
-      saveCases(); return reply(`✅ Case #${id} ${sub === 'update' ? 'updated' : sub.replace('case', '') + 'd'}.`.replace('hided', 'hidden').replace('unhided', 'unhidden'));
-    }
-    case 'cases': {
-      const list = cases().list.filter(c => c.user === user.id && (!c.hidden || mod(interaction.member)));
-      if (!list.length) return reply(`${user.username} has no cases.`);
-      return interaction.editReply({ embeds: [embed(`Cases for ${user.username} (${list.length})`, list.slice(-15).reverse().map(lineOf).join('\n'), 'warning')], allowedMentions: { parse: [] } });
-    }
-    case 'view-cases': {
-      const list = cases().list; if (!list.length) return reply('No cases yet.');
-      return interaction.editReply({ embeds: [embed(`Latest cases (${list.length} total)`, list.slice(-15).reverse().map(c => `${lineOf(c)} <@${c.user}>`).join('\n'), 'warning')], allowedMentions: { parse: [] } });
+      await log(client, interaction, id, 'Unmute', reason, 'success');
+      return reply(`✅ Unmuted <@${id}>.`);
     }
     case 'view-bans': {
       const bans = await g.bans.fetch(); if (!bans.size) return reply('Nobody is banned.');
-      return interaction.editReply({ embeds: [embed(`Banned users (${bans.size})`, [...bans.values()].slice(0, 25).map(b => `**${b.user.username}** (${b.user.id}): ${(b.reason || 'No reason').slice(0, 80)}`).join('\n'), 'danger')] });
+      return interaction.editReply({ embeds: [card('Banned Users', { stats: [['Banned', bans.size]], heading: 'Bans', lines: [...bans.values()].slice(0, 25).map(b => `\`${b.user.username}\` \u2014 ${(b.reason || 'No reason').slice(0, 80)}`) })] });
     }
     case 'view-mutes': {
       const members = await g.members.fetch(); const now = Date.now();
       const muted = [...members.values()].filter(m => m.communicationDisabledUntilTimestamp > now);
       const pending = Object.entries(store('pendingmutes').data).filter(([, v]) => v.until > now);
       if (!muted.length && !pending.length) return reply('Nobody is muted.');
-      const lines = [...muted.slice(0, 25).map(m => `${m} until <t:${Math.floor(m.communicationDisabledUntilTimestamp / 1000)}:R>`), ...pending.slice(0, 10).map(([id, v]) => `<@${id}> (not in server) until <t:${Math.floor(v.until / 1000)}:R>`)];
-      return interaction.editReply({ embeds: [embed(`Active mutes (${muted.length + pending.length})`, lines.join('\n'))], allowedMentions: { parse: [] } });
+      const lines = [...muted.slice(0, 25).map(m => `${m} \u2014 until <t:${Math.floor(m.communicationDisabledUntilTimestamp / 1000)}:R>`), ...pending.slice(0, 10).map(([id, v]) => `<@${id}> (not in server) \u2014 until <t:${Math.floor(v.until / 1000)}:R>`)];
+      return interaction.editReply({ embeds: [card('Active Mutes', { stats: [['Muted', muted.length + pending.length]], heading: 'Muted Members', lines })], allowedMentions: { parse: [] } });
     }
     case 'clear-mutes': {
       const p = store('pendingmutes'); let n = 0;
@@ -167,54 +92,33 @@ async function moderation(interaction, client) {
           if (sub === 'massban') await g.members.ban(id, { reason });
           else if (sub === 'massunban') await g.bans.remove(id, reason);
           else { if (!m) throw new Error('not in server'); await m.timeout(ms, reason); }
-          addCase(interaction, id, sub === 'massban' ? 'Ban' : sub === 'massunban' ? 'Unban' : 'Mute', `${reason} (mass)`); ok++;
+          ok++;
         } catch (e) { bad.push(`${id}: ${e.message}`); }
       }
       await logCard(client, cfg().warnings.logChannelId, { author: `MODERATION • ${sub.toUpperCase()}`, title: `${sub}: ${ok}/${list.length}`, description: reason, fields: [['🛠 By', `<@${interaction.user.id}>`]] });
       return reply(`✅ Done for ${ok}/${list.length}.${bad.length ? `\n${bad.slice(0, 8).join('\n')}` : ''}`);
     }
-    default: throw new Error('Unknown subcommand.');
+    default: throw new Error('Unknown command.');
   }
 }
-const lineOf = c => `**#${c.id}** ${c.type}${c.hidden ? ' (hidden)' : ''} ${when(c.at)}: ${c.reason.slice(0, 90)}`;
-const caseEmbed = c => embed(`Case #${c.id}: ${c.type}`, null, 'warning').addFields(
-  { name: 'User', value: `<@${c.user}> (${c.user})`, inline: true }, { name: 'By', value: `<@${c.by}>`, inline: true },
-  { name: 'Date', value: `<t:${Math.floor(c.at / 1000)}:f>`, inline: true }, { name: 'Reason', value: c.reason.slice(0, 1000) });
-
-function modBuilder() {
-  const b = new SlashCommandBuilder().setName('moderation').setDescription('Moderation tools and cases').setDefaultMemberPermissions(P.ModerateMembers);
-  const sub = (name, desc, fn) => b.addSubcommand(s => { s.setName(name).setDescription(desc); fn?.(s); return s; });
-  const user = s => s.addUserOption(o => opt(o, 'user', 'Member'));
-  const reason = s => s.addStringOption(o => opt(o, 'reason', 'Reason', false).setMaxLength(400));
-  const dur = s => s.addStringOption(o => opt(o, 'duration', 'e.g. 30m, 2h, 1d'));
-  const id = s => s.addStringOption(o => opt(o, 'id', 'User ID'));
-  const num = s => s.addIntegerOption(o => opt(o, 'id', 'Case number').setMinValue(1));
-  sub('warn', 'Warn a user', s => { user(s); reason(s); });
-  sub('mute', 'Mute (timeout) a user', s => { user(s); dur(s); reason(s); });
-  sub('unmute', 'Unmute a user', s => { user(s); reason(s); });
-  sub('kick', 'Kick a user from the server', s => { user(s); reason(s); });
-  sub('ban', 'Ban a user from the server', s => { user(s); reason(s); });
-  sub('unban', 'Unban a user', s => { id(s); reason(s); });
-  sub('forceban', 'Ban a user not in the server by ID', s => { id(s); reason(s); });
-  sub('forcemute', 'Mute a user not in the server by ID', s => { id(s); dur(s); reason(s); });
-  sub('forceunmute', 'Unmute a user not in the server by ID', s => { id(s); reason(s); });
-  sub('note', 'Add a note to a user', s => { user(s); s.addStringOption(o => opt(o, 'reason', 'Note').setMaxLength(400)); });
-  sub('case', 'View a specific case', num);
-  sub('cases', 'List cases for a user', user);
-  sub('addcase', 'Manually add a case to a user', s => { user(s); s.addStringOption(o => opt(o, 'type', 'Case type (Warn, Mute, Ban, ...)').setMaxLength(20)); s.addStringOption(o => opt(o, 'reason', 'Reason').setMaxLength(400)); });
-  sub('deletecase', 'Delete a case', num);
-  sub('hidecase', 'Hide a case from public view', num);
-  sub('unhidecase', 'Unhide a case', num);
-  sub('update', "Update a case's reason", s => { num(s); s.addStringOption(o => opt(o, 'reason', 'New reason').setMaxLength(400)); });
-  sub('massban', 'Ban multiple users at once', s => { s.addStringOption(o => opt(o, 'users', 'IDs or mentions, up to 25')); reason(s); });
-  sub('massmute', 'Mute multiple users at once', s => { s.addStringOption(o => opt(o, 'users', 'IDs or mentions, up to 25')); dur(s); reason(s); });
-  sub('massunban', 'Unban multiple users at once', s => { s.addStringOption(o => opt(o, 'users', 'IDs, up to 25')); reason(s); });
-  sub('view-mutes', 'List all active mutes');
-  sub('view-bans', 'List all banned users');
-  sub('view-cases', 'View the latest moderation cases');
-  sub('clear-mutes', 'Clear expired mute records');
-  return b;
-}
+const modCommand = (name, desc, perm, fn) => {
+  const b = new SlashCommandBuilder().setName(name).setDescription(desc).setDefaultMemberPermissions(perm); fn?.(b); return b;
+};
+const idOpt = b => b.addStringOption(o => opt(o, 'id', 'User ID'));
+const reasonOpt = b => b.addStringOption(o => opt(o, 'reason', 'Reason', false).setMaxLength(400));
+const durOpt = b => b.addStringOption(o => opt(o, 'duration', 'e.g. 30m, 2h, 1d'));
+const usersOpt = (b, d) => b.addStringOption(o => opt(o, 'users', d));
+const modBuilders = [
+  modCommand('forceban', 'Ban a user who is not in the server by ID', P.BanMembers, b => { idOpt(b); reasonOpt(b); }),
+  modCommand('forcemute', 'Mute a user not in the server by ID', P.ModerateMembers, b => { idOpt(b); durOpt(b); reasonOpt(b); }),
+  modCommand('forceunmute', 'Unmute a user not in the server by ID', P.ModerateMembers, b => { idOpt(b); reasonOpt(b); }),
+  modCommand('massban', 'Ban multiple users at once', P.BanMembers, b => { usersOpt(b, 'IDs or mentions, up to 25'); reasonOpt(b); }),
+  modCommand('massmute', 'Mute multiple users at once', P.ModerateMembers, b => { usersOpt(b, 'IDs or mentions, up to 25'); durOpt(b); reasonOpt(b); }),
+  modCommand('massunban', 'Unban multiple users at once', P.BanMembers, b => { usersOpt(b, 'IDs, up to 25'); reasonOpt(b); }),
+  modCommand('view-mutes', 'List all active mutes', P.ModerateMembers),
+  modCommand('view-bans', 'List all banned users', P.BanMembers),
+  modCommand('clear-mutes', 'Clear expired mute records', P.ModerateMembers)
+];
 
 // Applies saved "mute by ID" records when that user joins.
 async function onJoin(member) {
@@ -294,17 +198,17 @@ async function role(interaction) {
 // ------------------------------------------------------------------ utility
 async function avatar(interaction) {
   const u = interaction.options.getUser('user') || interaction.user;
-  return say(interaction, '', { embeds: [embed(`${u.username}'s avatar`).setImage(u.displayAvatarURL({ size: 1024 }))] });
+  return pub(interaction, { embeds: [embed(`${u.username}'s avatar`).setImage(u.displayAvatarURL({ size: 1024 }))] });
 }
 async function skin(interaction) {
   const name = interaction.options.getString('username');
   if (!/^[A-Za-z0-9_]{1,16}$/.test(name)) return fail(interaction, 'That is not a valid Minecraft username.');
-  return say(interaction, '', { embeds: [embed(`${name}'s skin`).setImage(`https://mc-heads.net/body/${name}/right`).setThumbnail(`https://mc-heads.net/avatar/${name}/128`)] });
+  return pub(interaction, { embeds: [embed(`${name}'s skin`).setImage(`https://mc-heads.net/body/${name}/right`).setThumbnail(`https://mc-heads.net/avatar/${name}/128`)] });
 }
 async function snipe(interaction) {
   const sub = interaction.options.getSubcommand(); const db = store('snipe'); const list = db.data[interaction.user.id] ||= [];
   const name = interaction.options.getString('username');
-  if (sub === 'list') return say(interaction, list.length ? `🎯 Your snipe list (${list.length}):\n${list.map(n => `• ${n}`).join('\n')}` : 'Your snipe list is empty.');
+  if (sub === 'list') return list.length ? say(interaction, '', { embeds: [card('Snipe List', { stats: [['Players', list.length]], heading: 'Targets', lines: list.map(n => `\`${n}\``) })] }) : say(interaction, 'Your snipe list is empty.');
   if (!/^[A-Za-z0-9_]{1,16}$/.test(name)) return fail(interaction, 'That is not a valid Minecraft username.');
   const i = list.findIndex(n => n.toLowerCase() === name.toLowerCase());
   if (sub === 'add') { if (i >= 0) return fail(interaction, 'Already on your list.'); if (list.length >= 50) return fail(interaction, 'Your list is full (50).'); list.push(name); }
@@ -312,20 +216,25 @@ async function snipe(interaction) {
   db.save(); return say(interaction, `✅ ${sub === 'add' ? 'Added' : 'Removed'} **${name}**.`);
 }
 async function friend(interaction) {
-  await interaction.deferReply({ flags: 64 });
+  await interaction.deferReply();
   let name = interaction.options.getString('username');
   if (!name) { const linked = store('links').data[interaction.user.id]; name = linked?.ign || linked?.username || (typeof linked === 'string' ? linked : null); }
   if (!name) return fail(interaction, 'Give a username, or use /link first.');
   const profile = await require('../utils/pika').getProfile(name);
   const friends = (profile.friends || []).map(f => typeof f === 'string' ? f : f?.username || f?.name).filter(Boolean);
-  if (!friends.length) return say(interaction, `${profile.username || name} has no friends listed (or their list is private).`);
-  return say(interaction, '', { embeds: [embed(`${profile.username || name}'s friends (${friends.length})`, friends.slice(0, 60).join(', '))] });
+  const shown = profile.username || name;
+  if (!friends.length) return fail(interaction, `${shown} has no friends listed (or their list is private).`);
+  // Every name sits in a code span so characters like _ are never read as italic/bold.
+  const e = card(`Friends - ${shown}`, { stats: [['Total Friends', friends.length]], heading: 'Friend List', lines: friends.slice(0, 40).map(f => `\`${f}\``), footer: friends.length > 40 ? `…and ${friends.length - 40} more` : '' })
+    .setThumbnail(`https://mc-heads.net/avatar/${encodeURIComponent(shown)}/128`);
+  return interaction.editReply({ embeds: [e] });
 }
 async function boosters(interaction) {
   await interaction.deferReply();
   const members = (await interaction.guild.members.fetch()).filter(m => m.premiumSince).sort((a, b) => a.premiumSinceTimestamp - b.premiumSinceTimestamp);
-  const body = members.size ? [...members.values()].slice(0, 30).map(m => `${m} since ${when(m.premiumSinceTimestamp)}`).join('\n') : 'Nobody is boosting yet.';
-  return interaction.editReply({ embeds: [embed(`Boosters (${members.size})`, body)], allowedMentions: { parse: [] } });
+  const e = card('Server Boosters', { stats: [['Boosters', members.size], ['Boost Level', `Tier ${interaction.guild.premiumTier}`], ['Boosts', interaction.guild.premiumSubscriptionCount || 0]],
+    heading: members.size ? 'Boosting Members' : '', lines: [...members.values()].slice(0, 30).map(m => `${m} \u2014 since ${when(m.premiumSinceTimestamp)}`), footer: members.size ? '' : 'Nobody is boosting yet.' });
+  return interaction.editReply({ embeds: [e], allowedMentions: { parse: [] } });
 }
 async function setbirthday(interaction) {
   const m = /^(\d{1,2})-(\d{1,2})$/.exec(interaction.options.getString('date').trim());
@@ -359,10 +268,10 @@ async function media(interaction) {
   await ch.send({ content: `<@&${roleId}> new media from ${interaction.user}!`, allowedMentions: { roles: [roleId] } });
   st.data.last = Date.now(); st.save(); return say(interaction, '✅ Pinged the media role.');
 }
-const credits = i => say(i, '', { embeds: [embed('Credits', 'Obsidian is made with ❤️ by **NotThatLonely**.\n[obsidian-bot.pages.dev](https://obsidian-bot.pages.dev) · [GitHub](https://github.com/NotThatLonely/Obsidian)\nInspired by Tryh4rds. PikaNetwork data comes from the public PikaNetwork API.')] });
+const credits = i => pub(i, { embeds: [embed('Credits', 'Obsidian is made with ❤️ by **NotThatLonely**.\n[obsidian-bot.pages.dev](https://obsidian-bot.pages.dev) · [GitHub](https://github.com/NotThatLonely/Obsidian)\nInspired by Tryh4rds. PikaNetwork data comes from the public PikaNetwork API.')] });
 const dashboard = i => say(i, '', { embeds: [embed('Dashboard', 'Manage this bot at https://obsidian-bot.pages.dev/app')] });
 const LINKS = { main: ['Website', 'https://pika-network.net'], stats: ['Stats', 'https://stats.pika-network.net'], bans: ['Ban list', 'https://pika-network.net/bans'], store: ['Store', 'https://store.pika-network.net'] };
-const pikanetwork = i => { const [n, u] = LINKS[i.options.getString('topic')] || LINKS.main; return say(i, `**${n}**: ${u}`); };
+const pikanetwork = i => { const [n, u] = LINKS[i.options.getString('topic')] || LINKS.main; return pub(i, { content: `**${n}**: ${u}` }); };
 
 // /command disable|enable|list and /estimate
 const disabled = () => { const d = store('disabled').data; d.list ||= []; return d.list; };
@@ -377,12 +286,6 @@ async function command(interaction, client) {
   if (sub === 'disable') { if (i < 0) d.data.list.push(name); } else if (i >= 0) d.data.list.splice(i, 1);
   d.save(); return say(interaction, `✅ \`/${name}\` ${sub === 'disable' ? 'disabled' : 'enabled'}.`);
 }
-const times = new Map();
-function recordTime(name, ms) { const t = times.get(name) || { n: 0, avg: 0 }; t.avg = (t.avg * t.n + ms) / (t.n + 1); t.n++; times.set(name, t); }
-async function estimate(interaction) {
-  if (interaction.options.getSubcommand() === 'reset') { times.clear(); return say(interaction, '✅ Timing estimates reset.'); }
-  return say(interaction, times.size ? [...times].map(([k, v]) => `\`/${k}\`: ${Math.round(v.avg)} ms avg (${v.n} runs)`).join('\n').slice(0, 1900) : 'No timings recorded yet.');
-}
 async function refresh(interaction) {
   for (const f of ['practice', 'gstats', 'stats']) { try { require(`../stats/${f}`).clearCache?.(); } catch { /* optional */ } }
   return say(interaction, '✅ Cached leaderboard data will be fetched fresh on the next use.');
@@ -394,7 +297,7 @@ async function messages(interaction, client) {
   const add = client.legacyAddons; if (!add) return fail(interaction, 'The XP add-on is off.');
   const sub = interaction.options.getSubcommand(); const u = interaction.options.getUser('user') || interaction.user;
   const rec = levels(client, interaction.guildId, u.id);
-  if (sub === 'view') return say(interaction, `💬 ${u.username} has sent **${Number(rec.messages || 0).toLocaleString('en-US')}** messages.`);
+  if (sub === 'view') return pub(interaction, { embeds: [card(`Messages - ${u.username}`, { stats: [['Messages', Number(rec.messages || 0).toLocaleString('en-US')]] }).setThumbnail(u.displayAvatarURL())] });
   if (!admin(interaction.member)) return fail(interaction, 'Administrator only.');
   const n = interaction.options.getInteger('amount');
   if (sub === 'set') rec.messages = n; else if (sub === 'remove') rec.messages = Math.max(0, (rec.messages || 0) - n); else rec.messages = 0;
@@ -409,21 +312,39 @@ async function xpadmin(interaction, client) {
   await add.files.levels.save(); return say(interaction, `✅ ${u.username} now has ${rec.xp} XP (level ${add.getLevel(rec.xp).level}).`);
 }
 
-// /signup
+// /signup: teams of 1 to 4 players. The person registering is player 1 (required); players 2-4 are optional.
+const MC = /^[A-Za-z0-9_]{1,16}$/;
+function teams(d) { // old duo records become team records
+  d.regs ||= {};
+  for (const [k, r] of Object.entries(d.regs)) if (!r.players) d.regs[k] = { players: [{ id: k, ign: r.ign }, { id: r.duo, ign: r.duoIgn }], at: r.at };
+  return d.regs;
+}
 async function signup(interaction) {
-  const sub = interaction.options.getSubcommand(); const db = store('signup'); const d = db.data; d.regs ||= {}; if (d.open === undefined) d.open = true;
+  const sub = interaction.options.getSubcommand(); const db = store('signup'); const d = db.data; if (d.open === undefined) d.open = true;
+  const regs = teams(d); const find = id => Object.keys(regs).find(k => regs[k].players.some(p => p.id === id));
   if (sub === 'register') {
     if (!d.open) return fail(interaction, 'Signups are closed.');
-    if (d.regs[interaction.user.id]) return fail(interaction, 'You are already registered.');
-    const duo = interaction.options.getUser('duo'); const ign = interaction.options.getString('username'); const duoIgn = interaction.options.getString('duo_username');
-    if (duo.id === interaction.user.id || duo.bot) return fail(interaction, 'Pick a different person as your duo.');
-    if (d.regs[duo.id] || Object.values(d.regs).some(r => r.duo === duo.id)) return fail(interaction, 'That person is already registered.');
-    for (const n of [ign, duoIgn]) if (!/^[A-Za-z0-9_]{1,16}$/.test(n)) return fail(interaction, 'Usernames must be valid Minecraft names.');
-    d.regs[interaction.user.id] = { duo: duo.id, ign, duoIgn, at: Date.now() }; db.save();
-    return say(interaction, `✅ Registered ${ign} and ${duoIgn}.`);
+    if (find(interaction.user.id)) return fail(interaction, 'You are already in a team.');
+    const players = [{ id: interaction.user.id, ign: interaction.options.getString('username') }];
+    for (let n = 2; n <= 4; n++) {
+      const u = interaction.options.getUser(`member${n}`); const ign = interaction.options.getString(`username${n}`);
+      if (!u && !ign) continue;
+      if (!u || !ign) return fail(interaction, `Player ${n} needs both the member and their Minecraft username.`);
+      if (u.bot) return fail(interaction, `Player ${n} cannot be a bot.`);
+      if (players.some(p => p.id === u.id)) return fail(interaction, `Player ${n} is already in your team.`);
+      if (find(u.id)) return fail(interaction, `${u.username} is already in a team.`);
+      players.push({ id: u.id, ign });
+    }
+    for (const p of players) if (!MC.test(p.ign)) return fail(interaction, `"${p.ign}" is not a valid Minecraft username.`);
+    if (new Set(players.map(p => p.ign.toLowerCase())).size !== players.length) return fail(interaction, 'Each player needs a different Minecraft username.');
+    regs[interaction.user.id] = { players, at: Date.now() }; db.save();
+    return say(interaction, `✅ Team registered: ${players.map(p => `\`${p.ign}\``).join(', ')}.`);
   }
-  if (sub === 'list') return say(interaction, Object.values(d.regs).length ? Object.entries(d.regs).map(([id, r]) => `<@${id}> ${r.ign} + <@${r.duo}> ${r.duoIgn}`).join('\n').slice(0, 1900) : 'Nobody has registered.');
-  if (sub === 'remove') { const u = interaction.options.getUser('user'); const key = d.regs[u.id] ? u.id : Object.keys(d.regs).find(k => d.regs[k].duo === u.id); if (!key) return fail(interaction, 'No registration found.'); delete d.regs[key]; }
+  if (sub === 'list') {
+    const n = Object.keys(regs).length;
+    return n ? say(interaction, '', { embeds: [card('Tournament Signups', { stats: [['Teams', n], ['Signups', d.open ? 'Open' : 'Closed']], heading: 'Teams', lines: Object.values(regs).slice(0, 40).map(r => r.players.map(p => `\`${p.ign}\``).join(' + ')) })] }) : say(interaction, 'Nobody has registered.');
+  }
+  if (sub === 'remove') { const u = interaction.options.getUser('user'); const key = find(u.id); if (!key) return fail(interaction, 'No registration found.'); delete regs[key]; }
   if (sub === 'close') d.open = false; if (sub === 'open') d.open = true; if (sub === 'reset') d.regs = {};
   db.save(); return say(interaction, `✅ Signups ${sub === 'close' ? 'closed' : sub === 'open' ? 'open' : sub === 'reset' ? 'reset' : 'updated'}.`);
 }
@@ -436,7 +357,7 @@ const c = (category, data, execute, can = everyone) => ({ category, data, execut
 const sub = (b, name, desc, fn) => b.addSubcommand(s => { s.setName(name).setDescription(desc); fn?.(s); return s; });
 
 const commands = [
-  c('Moderation', modBuilder(), moderation, staffOnly),
+  ...modBuilders.map(b => c('Moderation', b, moderation, staffOnly)),
   c('Moderation', (() => { const b = make('panic', 'Emergency server lockdown').setDefaultMemberPermissions(P.Administrator); sub(b, 'activate', 'Lock every text channel and raise verification'); sub(b, 'lift', 'Restore normal settings'); return b; })(), panic, adminOnly),
   c('Moderation', ch(make('slowmode', 'Set channel slowmode').setDefaultMemberPermissions(P.ManageChannels).addStringOption(o => opt(o, 'duration', '5s, 2m, 1h or 0 to disable'))), slowmode, m => isStaff(m) || m.permissions.has(P.ManageChannels)),
   c('Moderation', (() => { const b = make('nick', 'Manage nicknames').setDefaultMemberPermissions(P.ManageNicknames); sub(b, 'set', 'Set a nickname', s => { s.addUserOption(o => opt(o, 'user', 'Member')); s.addStringOption(o => opt(o, 'nickname', 'New nickname').setMaxLength(32)); }); sub(b, 'reset', 'Reset a nickname', s => s.addUserOption(o => opt(o, 'user', 'Member'))); return b; })(), nick, m => isStaff(m) || m.permissions.has(P.ManageNicknames)),
@@ -458,17 +379,16 @@ const commands = [
   c('Community', (() => { const b = make('xpadmin', 'Manage XP').setDefaultMemberPermissions(P.Administrator);
     for (const a of ['add', 'remove', 'set']) sub(b, a, `${a} XP`, s => { s.addUserOption(o => opt(o, 'user', 'User')); s.addIntegerOption(o => opt(o, 'amount', 'XP').setMinValue(0)); });
     sub(b, 'reset', 'Reset a user\'s XP', s => s.addUserOption(o => opt(o, 'user', 'User'))); sub(b, 'reset-server', 'Reset XP for everyone'); return b; })(), xpadmin, adminOnly),
-  c('Community', (() => { const b = make('signup', 'Tournament registration'); sub(b, 'register', 'Register with your duo', s => { s.addStringOption(o => opt(o, 'username', 'Your Minecraft username')); s.addUserOption(o => opt(o, 'duo', 'Your duo')); s.addStringOption(o => opt(o, 'duo_username', "Your duo's Minecraft username")); });
-    sub(b, 'list', 'List registrations (staff)'); sub(b, 'remove', "Remove a user's registration (staff)", s => s.addUserOption(o => opt(o, 'user', 'Either duo member')));
+  c('Community', (() => { const b = make('signup', 'Tournament registration'); sub(b, 'register', 'Register your team (1 to 4 players)', s => { s.addStringOption(o => opt(o, 'username', 'Your Minecraft username')); for (let n = 2; n <= 4; n++) { s.addUserOption(o => opt(o, `member${n}`, `Player ${n} (optional)`, false)); s.addStringOption(o => opt(o, `username${n}`, `Player ${n} Minecraft username`, false)); } });
+    sub(b, 'list', 'List registrations (staff)'); sub(b, 'remove', "Remove a user's team (staff)", s => s.addUserOption(o => opt(o, 'user', 'Any team member')));
     for (const a of ['close', 'open', 'reset']) sub(b, a, `${a === 'reset' ? 'Delete all registrations' : `${a} signups`} (staff)`); return b; })(),
     (i, client) => (['register'].includes(i.options.getSubcommand()) || isStaff(i.member)) ? signup(i, client) : fail(i, 'Staff only.')),
   c('Infrastructure', (() => { const b = make('command', 'Manage which bot commands are available').setDefaultMemberPermissions(P.Administrator);
     sub(b, 'disable', 'Disable a command', s => s.addStringOption(o => opt(o, 'name', 'Command name'))); sub(b, 'enable', 'Re-enable a command', s => s.addStringOption(o => opt(o, 'name', 'Command name'))); sub(b, 'list', 'List disabled commands'); return b; })(), command, adminOnly),
-  c('Infrastructure', (() => { const b = make('estimate', 'Command loading time estimates'); sub(b, 'reset', 'Reset estimates'); sub(b, 'list', 'List tracked commands'); return b; })(), estimate, staffOnly),
   c('Infrastructure', make('refresh', 'Force-refresh cached leaderboard data'), refresh, staffOnly),
   c('Infrastructure', make('credits', 'Credits and acknowledgements'), credits),
   c('Infrastructure', make('dashboard', 'Get the link to the web dashboard'), dashboard, adminOnly),
   c('Statistics', make('pikanetwork', 'PikaNetwork links').addStringOption(o => opt(o, 'topic', 'Topic').addChoices(...Object.entries(LINKS).map(([v, [n]]) => ({ name: n, value: v })))), pikanetwork)
 ];
 
-module.exports = { commands, onJoin, runBirthdays, isDisabled, recordTime };
+module.exports = { commands, onJoin, runBirthdays, isDisabled };

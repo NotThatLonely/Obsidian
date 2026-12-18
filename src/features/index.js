@@ -53,8 +53,7 @@ async function handleInteraction(client, interaction) {
     await say(interaction, '❌ You do not have permission to use this command.');
     return true;
   }
-  const started = Date.now();
-  try { await command.execute(interaction, client); require('./extra').recordTime(interaction.commandName, Date.now() - started); }
+  try { await command.execute(interaction, client); }
   catch (error) {
     console.error(`/${interaction.commandName}:`, error);
     await say(interaction, `❌ ${error.message}`).catch(() => {});
