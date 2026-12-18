@@ -52,22 +52,22 @@ module.exports = {
     "enabled": true,
     "clientId": "YOUR_DISCORD_APPLICATION_ID",
     "guildId": "YOUR_DISCORD_SERVER_ID",
-    "guildChatChannelId": "",
-    "commandChannelId": "",
-    "guildBankChannelId": "",
+    "guildChatChannelId": "", // channel for the Minecraft guild chat bridge
+    "commandChannelId": "", // optional: channel where bot commands are allowed
+    "guildBankChannelId": "", // channel for guild bank / transaction posts
     "accessRoleId": "", // Moderator role: members with it can use moderation and staff commands
-    "guildLevelChannelId": "",
-    "joinLeaveChannelId": "",
-    "logChannelId": "",
+    "guildLevelChannelId": "", // guild level-up announcements
+    "joinLeaveChannelId": "", // guild member join/leave cards
+    "logChannelId": "", // moderation and event logs, also the fallback for report/bug/staff logs
     "welcomeChannelId": "",
     "leaveChannelId": "",
     "guildMemberCheckIntervalMs": 60000
   },
   "guild": {
     "owner": "YOUR_GUILD_OWNER_USERNAME",
-    "commandRoleId": "",
-    "memberRoleId": "",
-    "removeRoleId": "",
+    "commandRoleId": "", // role allowed to run /guild invite, kick, accept, remove
+    "memberRoleId": "", // role given to members of your Pika guild
+    "removeRoleId": "", // role given to people who left or were removed
     "logChannelId": "",
     "chatBridgeEnabled": true,
     "chatBridgeChannelId": ""
@@ -153,15 +153,15 @@ module.exports = {
   },
   "warnings": {
     "logChannelId": "",
-    // 0 turns the automatic action off.
-    "timeoutAt": 0,
-    "timeoutMinutes": 60,
-    "kickAt": 0
+    // Automatic actions by warning count. Set to 0 to turn one off.
+    "timeoutAt": 3, // timeout at 3 warnings
+    "timeoutMinutes": 60, // timeout length
+    "kickAt": 5 // kick at 5 warnings
   },
   "trap": {
-    "enabled": false,
+    "enabled": false, // turn on after you create a honeypot channel
     "channelId": "",
-    "action": "softban",
+    "action": "softban", // softban (removes the last 24h of messages) or kick
     "logChannelId": "",
     "message": "Do not post in this channel. Anyone who does is removed automatically."
   },
