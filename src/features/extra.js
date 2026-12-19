@@ -1,6 +1,6 @@
 'use strict';
 // Moderation cases and mass actions, utility and community extras.
-const { SlashCommandBuilder, PermissionFlagsBits: P, ChannelType } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits: P, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { store } = require('../utils/store');
 const { cfg, embed, card, say, staffLevel, isStaff, logCard } = require('../utils/ui');
 const { parseDuration } = require('./duration');
@@ -198,9 +198,17 @@ async function friend(interaction) {
   const shown = profile.username || name;
   if (!friends.length) return fail(interaction, `${shown} has no friends listed (or their list is private).`);
   // Every name sits in a code span so characters like _ are never read as italic/bold.
-  const e = card(`Friends - ${shown}`, { stats: [['Total Friends', friends.length]], heading: 'Friend List', lines: friends.slice(0, 40).map(f => `\`${f}\``), footer: friends.length > 40 ? `…and ${friends.length - 40} more` : '' })
+  const PER = 15; const pages = Math.ceil(friends.length / PER); let page = 0;
+  const render = () => card(`Friends - ${shown}`, { stats: [['Total Friends', friends.length]], heading: 'Friend List', lines: friends.slice(page * PER, page * PER + PER).map((f, k) => `\`${f}\``), footer: `Page ${page + 1}/${pages}` })
     .setThumbnail(`https://mc-heads.net/avatar/${encodeURIComponent(shown)}/128`);
-  return interaction.editReply({ embeds: [e] });
+  const row = off => new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('ob:ack:fr_prev').setLabel('Previous').setStyle(ButtonStyle.Secondary).setDisabled(off || page === 0),
+    new ButtonBuilder().setCustomId('ob:ack:fr_next').setLabel('Next').setStyle(ButtonStyle.Primary).setDisabled(off || page >= pages - 1));
+  if (pages === 1) return interaction.editReply({ embeds: [render()] });
+  const msg = await interaction.editReply({ embeds: [render()], components: [row(false)] });
+  const col = msg.createMessageComponentCollector({ time: 300_000, filter: b => b.user.id === interaction.user.id });
+  col.on('collect', async b => { page += b.customId.endsWith('next') ? 1 : -1; await b.update({ embeds: [render()], components: [row(false)] }).catch(() => {}); });
+  col.on('end', () => interaction.editReply({ components: [row(true)] }).catch(() => {}));
 }
 async function boosters(interaction) {
   await interaction.deferReply();
@@ -264,7 +272,6 @@ async function command(interaction, client) {
 const levels = (client, guildId, userId) => client.legacyAddons?.getLevelRecord(guildId, userId);
 // Asks the admin to confirm before something affects every member. Returns true when confirmed.
 async function confirm(interaction, text) {
-  const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('ob:ack:yes').setLabel('Confirm').setStyle(ButtonStyle.Danger),
     new ButtonBuilder().setCustomId('ob:ack:no').setLabel('Cancel').setStyle(ButtonStyle.Secondary));

@@ -111,7 +111,7 @@ function parseAll(raw) {
 async function scan(bot) {
   const raw = await gui.dumpPurchaseMenus(bot);
   const data = parseAll(raw);
-  if (!data.tree.perks.length) throw new Error('The Guild Tree could not be read. Run /guildgui dump and check the slots.');
+  if (!data.tree.perks.length) throw new Error('The Guild Tree could not be read. Check the guild menu slots in the dashboard.');
   const c = store('purchasecache'); c.data.value = data; c.save();
   return data;
 }

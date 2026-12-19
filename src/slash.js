@@ -283,6 +283,7 @@ async function registerSlashCommands(client) {
   );
 
   console.log(`✅ Registered ${commands.length} structured slash commands.`);
+  console.log(`   Guild menu commands: ${commands.filter(c => /^guild(tree|shop|alchemist)$/.test(c.name)).map(c => '/' + c.name).join(', ') || 'none found'}`);
 }
 
 
