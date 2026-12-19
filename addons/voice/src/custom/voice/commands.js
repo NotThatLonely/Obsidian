@@ -102,12 +102,12 @@ const ttsActions = {
     if (wait > 0) throw new Error(`Wait ${Math.ceil(wait / 1000)}s before the next one.`);
     const { p } = context(i, { join: true }); await i.deferReply({ flags: 64 });
     cooldown.set(i.user.id, Date.now());
-    const buffers = await tts.speak(text, lang);
+    const parts = tts.speak(text, lang);
     await p.join(i.member.voice.channel);
-    const track = { kind: 'tts', title: `Text to speech (${tts.LANGS[lang]})`, author: '', duration: null, buffers, by: i.user.id };
+    const tracks = await sources.ttsTracks(parts, `Text to speech (${tts.LANGS[lang]})`, i.user.id);
     // Speech goes in front of the waiting music, after whatever is playing now.
-    p.add([track], { front: true });
-    return i.editReply({ content: `🗣 Queued (${tts.LANGS[lang]}, ${buffers.length} part${buffers.length > 1 ? 's' : ''}).` });
+    p.add(tracks, { front: true });
+    return i.editReply({ content: `🗣 Queued (${tts.LANGS[lang]}, ${tracks.length} part${tracks.length > 1 ? 's' : ''}).` });
   },
   async stop(i) { const { p } = context(i); needPlayer(p); needDJ(i); p.queue = p.queue.filter(t => t.kind !== 'tts'); if (p.current?.kind === 'tts') p.skip(); return say(i, '🛑 Text to speech cleared.'); }
 };
@@ -146,5 +146,5 @@ module.exports = {
     { category: 'Music', data: music, execute: wrap(actions) },
     { category: 'Music', data: ttsCmd, execute: wrap(ttsActions), autocomplete }
   ],
-  start(client) { watch(client); console.log('[Voice] /music and /tts loaded.'); }
+  start(client) { global.__voiceClient = client; require('./lavalink').start(client); watch(client); console.log('[Voice] /music and /tts loaded.'); }
 };

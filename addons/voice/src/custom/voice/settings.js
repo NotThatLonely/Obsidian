@@ -9,17 +9,16 @@ const DEFAULTS = {
   maxMinutes: 0,         // longest track allowed in minutes, 0 = no limit (only known for site tracks)
   idleLeaveSeconds: 120, // leave after the queue has been empty this long
   aloneLeaveSeconds: 60, // leave after everyone else left the voice channel
-  youtube: true,         // YouTube links and searches. Can break when YouTube changes and may go against its terms
+  youtube: true,         // YouTube links and searches. Depends on your audio server; YouTube may ask for a login check on some IPs
   searchSource: 'youtube', // what plain words search: 'youtube' or 'soundcloud'
-  ytdlpPath: '',         // path to yt-dlp, empty = look in PATH and data/bin
-  ytdlpAutoDownload: true, // download yt-dlp from GitHub (checksum checked) when it is missing
-  ytdlpArgs: [],         // extra yt-dlp options, for example ['--cookies', 'data/cookies.txt']
+  lavalink: { host: '127.0.0.1', port: 2333, password: 'youshallnotpass', secure: false }, // your Lavalink v4 or NodeLink v3 server
+  nodes: [],             // optional extra audio servers, tried in order if one fails: [{ host, port, password, secure }, ...]
   ttsMaxChars: 600,
   ttsCooldownSeconds: 5
 };
 function get() {
   let user = {};
   try { user = require('../../utils/settings').getConfig().voice || {}; } catch { /* use defaults */ }
-  return { ...DEFAULTS, ...user };
+  return { ...DEFAULTS, ...user, lavalink: { ...DEFAULTS.lavalink, ...(user.lavalink || {}) } };
 }
 module.exports = { DEFAULTS, get };

@@ -1,47 +1,31 @@
 'use strict';
-// Where tracks come from. No keys needed: direct audio links and radio streams are played as they are; YouTube, SoundCloud and other
-// sites go through yt-dlp. Everything is turned into 48 kHz audio by ffmpeg.
-const { createAudioResource, StreamType } = require('@discordjs/voice');
-const { Readable } = require('node:stream');
-const settings = require('./settings'); const yt = require('./ytdlp'); const { assertPublicUrl } = require('./util');
+// Where tracks come from. The audio server (Lavalink or NodeLink) resolves links and searches; direct audio links and radio streams work too.
+const settings = require('./settings'); const { getNode } = require('./lavalink'); const { assertPublicUrl } = require('./util');
 
-const AUDIO_EXT = /\.(mp3|ogg|oga|opus|aac|m4a|wav|flac|webm|m3u8?|pls)$/i;
-const YT_HOST = /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/i;
-const track = (t, by) => ({ kind: 'site', url: t.url, title: t.title, author: t.author, duration: t.duration, thumb: t.thumb, by });
+const YT_HOST = /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com|music\.youtube\.com)$/i;
+const toTrack = (t, by) => ({ kind: 'site', encoded: t.encoded, url: t.info.uri, title: t.info.title || 'Unknown', author: t.info.author || '',
+  duration: t.info.isStream ? null : Math.round(t.info.length / 1000), thumb: t.info.artworkUrl || null, by });
+const need = () => { const n = global.__voiceClient && getNode(global.__voiceClient); if (!n) throw new Error('The voice add-on is still starting.'); return n; };
 
-async function direct(u, by) {
-  const head = await fetch(u, { method: 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(8000) }).catch(() => null);
-  const type = String(head?.headers.get('content-type') || '').toLowerCase();
-  const isAudio = type.startsWith('audio/') || type.includes('ogg') || type.includes('mpegurl') || type === 'application/octet-stream' || AUDIO_EXT.test(u.pathname);
-  if (!isAudio && !(head === null && !type)) return null; // a web page: let yt-dlp try it
-  const file = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || '').replace(/\.[a-z0-9]{2,4}$/i, '');
-  return { kind: 'url', url: u.href, title: file || u.hostname, author: u.hostname, duration: null, thumb: null, by };
-}
-
-// Returns an array of tracks for a link or a search phrase.
 async function resolve(query, by) {
   const cfg = settings.get(); query = query.trim();
-  if (!/^https?:\/\//i.test(query)) return [(await search(query, by, 1))[0]];
+  if (!/^https?:\/\//i.test(query)) return (await search(query, by, 1)).slice(0, 1);
   const u = await assertPublicUrl(query);
   if (YT_HOST.test(u.hostname) && !cfg.youtube) throw new Error('YouTube links are turned off here. Use SoundCloud, a direct audio link or a radio stream.');
-  if (!YT_HOST.test(u.hostname) && !/soundcloud\.com$/i.test(u.hostname)) { const d = await direct(u, by); if (d) return [d]; }
-  return (await yt.info(u.href, { limit: cfg.maxQueue })).map(t => track(t, by));
+  const found = await need().load(u.href);
+  if (!found.length) throw new Error('Nothing found for that link.');
+  return found.slice(0, cfg.maxQueue).map(t => toTrack(t, by));
 }
 async function search(query, by, limit = 5) {
-  const cfg = settings.get(); const src = cfg.youtube && cfg.searchSource !== 'soundcloud' ? 'ytsearch' : 'scsearch';
-  return (await yt.info(`${src}${limit}:${query}`, { limit })).map(t => track(t, by));
+  const cfg = settings.get(); const prefix = cfg.youtube && cfg.searchSource !== 'soundcloud' ? 'ytsearch' : 'scsearch';
+  const found = await need().load(`${prefix}:${query}`);
+  if (!found.length) throw new Error('Nothing found for that.');
+  return found.slice(0, limit).map(t => toTrack(t, by));
 }
-
-const FF = ['-analyzeduration', '0', '-loglevel', '0', '-f', 's16le', '-ar', '48000', '-ac', '2'];
-// Turns a track into something the voice player can play. Volume is adjustable because the audio is raw PCM.
-async function toResource(t, volume) {
-  const { FFmpeg } = require('prism-media'); let ff; let kill = () => {};
-  if (t.kind === 'tts') ff = Readable.from(t.buffers).pipe(new FFmpeg({ args: FF }));
-  else if (t.kind === 'url') ff = new FFmpeg({ args: ['-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5', '-protocol_whitelist', 'http,https,tcp,tls,crypto', '-i', t.url, ...FF] });
-  else { const s = await yt.stream(t.url); kill = s.kill; ff = s.stream.pipe(new FFmpeg({ args: FF })); }
-  ff.once('close', kill); ff.once('error', kill);
-  const res = createAudioResource(ff, { inputType: StreamType.Raw, inlineVolume: true });
-  res.volume.setVolume(volume / 100);
-  return res;
+// Text to speech: Google Translate voice URLs, played by the audio server like any link.
+async function ttsTracks(urls, title, by) {
+  const out = [];
+  for (const u of urls) { const f = await need().load(u); if (!f[0]) throw new Error('The audio server could not load the speech.'); out.push({ ...toTrack(f[0], by), kind: 'tts', title, url: null, author: '', duration: null }); }
+  return out;
 }
-module.exports = { resolve, search, toResource };
+module.exports = { resolve, search, ttsTracks };
