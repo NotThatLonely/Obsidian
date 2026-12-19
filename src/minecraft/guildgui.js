@@ -142,40 +142,4 @@ async function dumpPurchaseMenusNow(bot) {
 }
 
 
-// ---------------------------------------------------------------- buying
-// Opens /g, goes to the section, finds the item by name (scrolling the tree if needed), clicks it and,
-// if a confirm window opens, clicks its confirm button. Returns what happened so the caller can report it.
-const buy = (bot, opts) => withLock(() => buyNow(bot, opts));
-async function buyNow(bot, { kind, name }) {
-  if (!bot?.entity) throw new Error('The Minecraft bot is not logged in.');
-  const chat = []; const onMsg = m => { const t = clean(String(m)); if (t) chat.push(t); };
-  bot.on('message', onMsg);
-  try {
-    try { if (bot.currentWindow) bot.closeWindow(bot.currentWindow); } catch { /* ignore */ }
-    await sleep(600); bot.chat('/g'); await sleep(1800);
-    if (!bot.currentWindow) throw new Error('The /g menu did not open.');
-    const click = async (n, wait = 1300) => { await bot.clickWindow(n, 0, 0); await sleep(wait); if (!bot.currentWindow) throw new Error(`Nothing is open after clicking slot ${n}.`); return bot.currentWindow; };
-    const find = win => { const w = dumpWindow(win, '').items; return w.find(i => i.slot >= 9 && i.slot < 45 && clean(i.name).toLowerCase() === String(name).toLowerCase()); };
-    let win = await click(slot(kind === 'tree' ? 'guildTreeSlot' : kind === 'shop' ? 'guildShopSlot' : 'alchemistSlot'));
-    let item = find(win);
-    if (!item && kind === 'tree') {
-      for (const dir of ['treeScrollUpSlot', 'treeScrollDownSlot', 'treeScrollDownSlot']) { win = await click(slot(dir), 900); item = find(win); if (item) break; }
-    }
-    if (!item) throw new Error(`"${name}" was not found in the in-game menu.`);
-    const before = signature(dumpWindow(win, ''));
-    const steps = [`clicked ${item.name} (slot ${item.slot})`];
-    win = await click(item.slot, 1500);
-    const after = dumpWindow(win, '');
-    if (signature(after) !== before) { // a confirm window (or changed page) opened
-      const ok = after.items.find(i => /confirm|accept|^yes\b|\bbuy\b|purchase|upgrade/i.test(i.name) && !/cancel|deny|decline|^no\b|back/i.test(i.name));
-      steps.push(`window "${after.title}" opened`);
-      if (ok) { steps.push(`clicked ${ok.name} (slot ${ok.slot})`); await click(ok.slot, 1500).catch(() => {}); }
-      else steps.push('no confirm button found: ' + after.items.filter(i => !/pane/i.test(i.item)).map(i => `${i.slot}:${i.name}`).join(', '));
-    }
-    await sleep(1500);
-    try { bot.closeWindow(bot.currentWindow); } catch { /* ignore */ }
-    return { steps, chat: chat.slice(-8) };
-  } finally { bot.removeListener('message', onMsg); }
-}
-
-module.exports = { DEFAULTS, slot, test, dumpPurchaseMenus, withLock, buy };
+module.exports = { DEFAULTS, slot, test, dumpPurchaseMenus, withLock };

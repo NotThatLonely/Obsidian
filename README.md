@@ -125,7 +125,7 @@ Settings are in `config.js` under `minecraft.chat`: `discordInvite` (for `.disco
 
 - **Moderation:** `/forceban`, `/forcemute`, `/forceunmute`, `/massban`, `/massmute`, `/massunban`, `/view-mutes`, `/view-bans`, `/clear-mutes`, `/slowmode`, `/nick`, `/role`
 - **Stats and info:** `/avatar`, `/skin`, `/friends`, `/snipe`, `/pikanetwork`
-- **Community:** `/boosters`, `/setbirthday`, `/media`, `/messages`, `/message-leaderboard`, `/xpadmin` (add, remove, set, reset, optional all), `/guildtree`, `/guildshop`, `/guildalchemist` (view, or buy with a Buy button and a Confirm step), `/signup` (teams of 1 to 4 players)
+- **Community:** `/boosters`, `/setbirthday`, `/media`, `/messages`, `/message-leaderboard`, `/xpadmin` (add, remove, set, reset, optional all), `/guildtree`, `/guildshop`, `/guildalchemist` (view only), `/signup` (teams of 1 to 4 players)
 - **Bot:** `/command` (disable or enable commands), `/credits`, `/dashboard`
 
 Birthdays are announced in `community.birthdayChannelId`. `/media` needs `community.mediaRoleId` and `community.mediaChannelId`.
