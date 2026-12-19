@@ -138,6 +138,8 @@ The bot reads and clicks fixed slots in the in-game `/g` menu. If PikaNetwork mo
 
 Put your own features in `src/custom/` (copy `_example.js`). They load automatically, show up in `/help`, and their settings in `config.js` appear in the dashboard. See [docs/custom-commands.md](docs/custom-commands.md).
 
+**Optional voice add-on** (`/music` and `/tts`, no API keys): see [docs/voice-addon.md](docs/voice-addon.md). The files live in `addons/voice/` and are not part of the normal install.
+
 ## Troubleshooting
 
 | Problem | Fix |
