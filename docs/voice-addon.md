@@ -1,6 +1,6 @@
 # Voice add-on: /music and /tts
 
-An optional add-on. The main bot works without it. Commands: `/music play|search|pause|resume|skip|stop|leave|queue|nowplaying|volume|loop|shuffle|clear|remove` and `/tts say|stop`.
+Commands: `/music play|search|pause|resume|skip|stop|leave|queue|nowplaying|volume|loop|shuffle|clear|remove` and `/tts say|stop`.
 
 ## How it works
 
@@ -19,40 +19,17 @@ Pick one and run it on your VPS (or any machine the bot can reach):
 
 Note its host, port and password.
 
-## 2. Install the add-on
+## 2. It is already built in
 
-1. Unzip into the bot folder (next to `package.json`). It adds `src/custom/voice.js`, `src/custom/voice/`, `add-voice-deps.js`, `docs/voice-addon.md`.
-2. **Remove the old packages.** Run `node add-voice-deps.js`. It deletes `@discordjs/voice`, `opusscript`, `libsodium-wrappers`, `ffmpeg-static`, `prism-media` and `play-dl` from `package.json` and runs `npm install`. (Hosts that install on start: run it with `--no-install` and upload the changed `package.json`.)
-3. Add to `config.js`:
+`/music` and `/tts` load automatically (`src/custom/voice`). The bot ships with a list of free public audio servers as defaults (see `voice.nodes` in `config.js`), so it works without any setup. To use your own server, add it first in `voice.nodes` or set `voice.lavalink`. No extra packages are needed (it uses `ws`).
 
-```js
-voice: {
-  lavalink: { host: '127.0.0.1', port: 2333, password: 'your-password', secure: false },
-  searchSource: 'youtube',   // or 'soundcloud'
-},
-```
+The log shows `[Voice] Audio server connected (host:port)` and `[Voice] /music and /tts loaded.`
 
-4. Restart. The log shows `[Voice] Audio server connected.` and `[Voice] /music and /tts loaded.`
-
-### Several audio servers (automatic fallback)
-
-List more servers under `nodes`. The bot tries them in order, then the `lavalink` one, and moves to the next whenever one is down or drops; the current track resumes on the new server.
-
-```js
-voice: {
-  nodes: [
-    { host: 'first.example.com',  port: 443, password: 'pw1', secure: true },
-    { host: 'second.example.com', port: 2333, password: 'pw2', secure: false },
-  ],
-  lavalink: { host: '127.0.0.1', port: 2333, password: 'youshallnotpass', secure: false },
-},
-```
-
-Public servers are run by strangers: they can see what is played, go offline any time, and tend to be blocked by YouTube. Use ones you trust, and prefer your own server for important use.
+To turn it off, set `voice: { enabled: false }` in `config.js` or delete `src/custom/voice.js` and `src/custom/voice/`.
 
 ### Free public audio servers (copy all into `config.js`)
 
-Paste this into the main settings object of `config.js` (inside `module.exports = { ... }`, as its own entry with a comma before it, never after the closing `};`). The bot tries them from the top and moves to the next if one is down.
+These are the defaults already in `config.js`. To change them, edit the `voice` block in the main settings object of `config.js` (inside `module.exports = { ... }`, as its own entry with a comma before it, never after the closing `};`). The bot tries them from the top and moves to the next if one is down.
 
 ```js
 voice: {
