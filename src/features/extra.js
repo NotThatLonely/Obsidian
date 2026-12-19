@@ -355,6 +355,23 @@ async function signup(interaction) {
 }
 
 // ------------------------------------------------------------------ registry
+// ------------------------------------------------------------------ /punishments (same data as the in-game ban list)
+async function punishments(interaction) {
+  const ign = interaction.options.getString('username').trim();
+  if (!/^[A-Za-z0-9_]{1,16}$/.test(ign)) return fail(interaction, 'That is not a valid Minecraft username.');
+  await interaction.deferReply();
+  let rows;
+  try { rows = await require('../minecraft/chatcommands').fetchPunishments(ign); }
+  catch { return interaction.editReply({ embeds: [embed('Punishments', `❌ Could not load the PikaNetwork ban list for **${ign}** right now. Try again in a minute.`, 'danger')] }); }
+  if (!rows.length) return interaction.editReply({ embeds: [embed(`Punishments: ${ign}`, '✅ No bans or mutes found.', 'success')] });
+  const active = rows.filter(r => r.active);
+  const line = r => `${r.active ? '🔴' : '⚪'} **${r.type}** by ${r.staff} · issued ${r.issued} ago${r.lifts ? ` · ${r.lifts}` : ''}\n> ${r.reason.slice(0, 120)}`;
+  const e = embed(`Punishments: ${ign}`, `${active.length ? `🔴 **${active.length} active**` : '✅ **Nothing active**'} · ${rows.length} total`, active.length ? 'danger' : 'success');
+  e.addFields({ name: 'Latest', value: rows.slice(0, 8).map(line).join('\n').slice(0, 1024) });
+  e.setFooter({ text: 'Source: pika-network.net/bans' });
+  return interaction.editReply({ embeds: [e] });
+}
+
 const make = (n, d) => new SlashCommandBuilder().setName(n).setDescription(d);
 const ch = o => o.addChannelOption(c => c.setName('channel').setDescription('Channel (default: this one)').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement));
 const staffOnly = isStaff; const adminOnly = admin; const everyone = () => true;
@@ -373,6 +390,7 @@ const commands = [
   c('Statistics', make('skin', 'Show the full skin of a player').addStringOption(o => opt(o, 'username', 'Minecraft username')), skin),
   c('Statistics', make('friends', 'Show the friend list of a PikaNetwork player').addStringOption(o => opt(o, 'username', 'Minecraft username (default: your linked account)', false)), friend),
   c('Statistics', (() => { const b = make('snipe', 'Keep a personal list of players to snipe'); sub(b, 'add', 'Add a username', s => s.addStringOption(o => opt(o, 'username', 'Minecraft username'))); sub(b, 'remove', 'Remove a username', s => s.addStringOption(o => opt(o, 'username', 'Minecraft username'))); sub(b, 'list', 'Show your list'); return b; })(), snipe),
+  c('Minecraft', make('punishments', 'Show a player\'s PikaNetwork bans and mutes').addStringOption(o => opt(o, 'username', 'Minecraft username')), punishments),
   c('Community', make('boosters', "Show who's boosting the server"), boosters),
   c('Community', make('setbirthday', 'Set your birthday (MM-DD, no year)').addStringOption(o => opt(o, 'date', 'e.g. 04-15')), setbirthday),
   c('Community', make('media', 'Ping the media role in the media channel').addBooleanOption(o => opt(o, 'reset', 'Clear the cooldown (staff)', false)), media),

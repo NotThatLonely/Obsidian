@@ -249,4 +249,4 @@ async function handle(raw, bot, ctx = {}) {
   return true;
 }
 
-module.exports = { handle, guildSay, COMMANDS };
+module.exports = { handle, guildSay, COMMANDS, fetchPunishments };
