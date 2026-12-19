@@ -8,6 +8,7 @@ module.exports = {
   warnings: { logChannelId: '', timeoutAt: 0, timeoutMinutes: 60, kickAt: 0 },
   trap: { enabled: false, channelId: '', action: 'softban', logChannelId: '', message: 'Do not post in this channel. Anyone who does is removed automatically.' },
   community: { reportChannelId: '', bugChannelId: '', suggestChannelId: '', birthdayChannelId: '', mediaRoleId: '', mediaChannelId: '', mediaCooldownMinutes: 60 },
+  guildPurchase: { enabled: true, buyRoleId: '' },
   counting: { enabled: true, channelId: '', resetOnMistake: false },
   counters: { memberChannelId: '', onlineChannelId: '', memberName: '👥 Members: {count}', onlineName: '🟢 Online: {count}' }
 };

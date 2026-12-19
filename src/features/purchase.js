@@ -4,6 +4,9 @@ const { SlashCommandBuilder, PermissionFlagsBits: P } = require('discord.js');
 const { embed } = require('../utils/ui');
 const { isStaff } = require('../utils/ui');
 const purchase = require('../minecraft/guildpurchase');
+const gui = require('../minecraft/guildgui');
+const { cfg } = require('../utils/ui');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 
 // Used for name suggestions until the first scan has run.
 const KNOWN_PERKS = ['Colourful Chatting', 'Room For One More II', 'Larger Cauldrons', 'Creative Liberty', 'All For One', 'Box In A Box', 'Shopping Spree', 'Guild Shop', 'Experience Hunter', 'Raining Guild Coins', 'Lucky Boxes', 'Coin Hunter', 'Strange Wizardry', 'Lucky Guild Cosmetics', 'Room For One More I', 'Lucky Cosmetics', 'Double Coin Chance', 'Super Votes', 'Treasure Hoarder', 'Mystery Boxes Madness', 'Double Experience', 'Humble Beginnings'];
@@ -72,6 +75,49 @@ function listCard(d, kind) {
   return embed(title, (stats.join('\n') + '\n\n' + (body || 'Nothing found.')).slice(0, 3900) + staleNote(d));
 }
 
+
+// ---- buying: Buy button, then an explicit Confirm. Turn off with guildPurchase.enabled = false in the dashboard.
+const canBuy = m => { const c = cfg().guildPurchase || {}; if (c.enabled === false) return false;
+  return m.permissions.has(P.Administrator) || m.id === m.guild.ownerId || isStaff(m) || (c.buyRoleId && m.roles.cache.has(c.buyRoleId)); };
+const btn = (id, label, style, off) => new ButtonBuilder().setCustomId(`ob:ack:${id}`).setLabel(label).setStyle(style).setDisabled(!!off);
+
+function buyable(kind, thing, d) {
+  if (kind === 'guildtree') { if (thing.maxed || !thing.next) return null; const c = thing.next.cost; return { label: `${thing.name} level ${thing.next.level}`, cost: c, ok: !c || (d.guild?.points == null || ((c.points ?? 0) <= d.guild.points && (c.coins ?? 0) <= d.guild.coins)) }; }
+  if (kind === 'guildshop') { if (thing.unlocked) return null; return { label: thing.name, cost: { coins: thing.coins }, ok: d.guild?.coins == null || thing.coins <= d.guild.coins }; }
+  const m = /([\d,]+)\s*Guild Coins/i.exec(thing.trade || ''); const coins = m ? Number(m[1].replace(/,/g, '')) : null;
+  return { label: thing.name, cost: coins ? { coins } : null, ok: coins == null || d.guild?.coins == null || coins <= d.guild.coins };
+}
+
+async function offerBuy(interaction, kind, thing, d, embedCard) {
+  const b = buyable(kind, thing, d);
+  if (!b || !canBuy(interaction.member)) return interaction.editReply({ embeds: [embedCard] });
+  const msg = await interaction.editReply({ embeds: [embedCard], components: [new ActionRowBuilder().addComponents(btn('buy', 'Buy', ButtonStyle.Success, !b.ok))] });
+  const col = msg.createMessageComponentCollector({ time: 120_000, filter: i => i.user.id === interaction.user.id });
+  let busy = false;
+  col.on('collect', async i => {
+    if (busy) return i.deferUpdate().catch(() => {});
+    busy = true;
+    try {
+      await i.reply({ content: `⚠️ Buy **${b.label}** for ${costText(b.cost) || 'its listed price'}?\nThis spends the guild's real coins and points and cannot be undone.`, flags: 64,
+        components: [new ActionRowBuilder().addComponents(btn('buyyes', 'Confirm purchase', ButtonStyle.Danger), btn('buyno', 'Cancel', ButtonStyle.Secondary))] });
+      const ask = await i.fetchReply();
+      const c = await ask.awaitMessageComponent({ filter: x => x.user.id === interaction.user.id, time: 30_000 }).catch(() => null);
+      if (!c || c.customId !== 'ob:ack:buyyes') { await (c ? c.update({ content: 'Cancelled, nothing was bought.', components: [] }) : i.editReply({ content: '⌛ Timed out, nothing was bought.', components: [] })).catch(() => {}); return; }
+      await c.update({ content: `⏳ Buying **${b.label}**…`, components: [] });
+      const bot = require('../services/minecraft').getBot();
+      const r = await gui.buy(bot, { kind: kind.replace('guild', ''), name: thing.name });
+      const fresh = await purchase.get(bot, { refresh: true }).catch(() => null);
+      const lines = [`Steps: ${r.steps.join(' → ')}`, r.chat.length ? `Game chat:\n${r.chat.map(x => '> ' + x).join('\n')}` : 'No game chat message came back.'];
+      if (fresh?.guild?.coins != null) lines.push(`Balance now: ${balance(fresh.guild)}`);
+      await c.editReply({ content: `Finished **${b.label}**.\n${lines.join('\n')}`.slice(0, 1900) });
+      const lc = cfg().warnings?.logChannelId; const ch = lc && await interaction.client.channels.fetch(lc).catch(() => null);
+      await ch?.send({ content: `🛒 ${interaction.user} bought **${b.label}** via /${kind}.`, allowedMentions: { parse: [] } }).catch(() => {});
+    } catch (error) { await i.editReply({ content: `❌ Purchase failed: ${error.message}`, components: [] }).catch(() => {}); }
+    finally { busy = false; }
+  });
+  col.on('end', () => interaction.editReply({ components: [] }).catch(() => {}));
+}
+
 async function execute(interaction) {
   const kind = interaction.commandName; // guildtree | guildshop | guildalchemist
   let d;
@@ -81,10 +127,10 @@ async function execute(interaction) {
   if (!text) return interaction.editReply({ embeds: [listCard(d, kind)] });
   if (kind === 'guildtree') {
     const p = find(d.tree.perks, text);
-    return p ? interaction.editReply({ embeds: [perkCard(p, d)] }) : interaction.editReply({ content: '❌ No tree upgrade with that name.' });
+    return p ? offerBuy(interaction, kind, p, d, perkCard(p, d)) : interaction.editReply({ content: '❌ No tree upgrade with that name.' });
   }
   const it = find(kind === 'guildshop' ? d.shop.items : d.alchemist, text);
-  return it ? interaction.editReply({ embeds: [shopCard(it, d)] }) : interaction.editReply({ content: '❌ No item with that name.' });
+  return it ? offerBuy(interaction, kind, it, d, shopCard(it, d)) : interaction.editReply({ content: '❌ No item with that name.' });
 }
 
 async function autocomplete(interaction) {
