@@ -6,10 +6,14 @@ const DEFAULTS = {
   skipRatio: 0.55,       // share of listeners that must vote to skip when the member is not a DJ
   defaultVolume: 50,     // 0 to 150
   maxQueue: 100,
-  maxMinutes: 0,         // longest track allowed in minutes, 0 = no limit (only known for SoundCloud/YouTube tracks)
+  maxMinutes: 0,         // longest track allowed in minutes, 0 = no limit (only known for site tracks)
   idleLeaveSeconds: 120, // leave after the queue has been empty this long
   aloneLeaveSeconds: 60, // leave after everyone else left the voice channel
-  youtube: false,        // experimental, may break at any time and may go against YouTube's terms
+  youtube: true,         // YouTube links and searches. Can break when YouTube changes and may go against its terms
+  searchSource: 'youtube', // what plain words search: 'youtube' or 'soundcloud'
+  ytdlpPath: '',         // path to yt-dlp, empty = look in PATH and data/bin
+  ytdlpAutoDownload: true, // download yt-dlp from GitHub (checksum checked) when it is missing
+  ytdlpArgs: [],         // extra yt-dlp options, for example ['--cookies', 'data/cookies.txt']
   ttsMaxChars: 600,
   ttsCooldownSeconds: 5
 };

@@ -1,15 +1,15 @@
 # Voice add-on: /music and /tts
 
-An optional add-on. The main bot works without it. It adds two slash commands (no `?`, `.` or `!` commands) and needs **no API keys**.
+An optional add-on. The main bot works without it. It adds two slash commands (no `?`, `.` or `!` commands) and needs **no API keys**. YouTube, SoundCloud and many other sites work through [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 
-- `/music`: play links and radio streams, search SoundCloud, queue, skip votes, loop, volume
+- `/music`: play YouTube, SoundCloud, audio links and radio streams, search by name, queue, skip votes, loop, volume
 - `/tts`: speak text in a voice channel in about 40 languages, using Google Translate's voice
 
 ## What you need
 
 - The bot already has the Voice States intent turned on, so nothing to change in the Discord developer portal.
 - **ffmpeg** on the machine. Many hosts have it. Check with `ffmpeg -version` in the console. If it is missing, install with `--ffmpeg` (step 2), which downloads a copy of about 70 MB.
-- About 17 MB of disk for the packages, and 50 to 100 MB of extra RAM while playing.
+- About 16 MB of disk for the packages, about 35 MB for yt-dlp (downloaded on first use into `data/bin`), and 50 to 100 MB of extra RAM while playing.
 - The bot's role needs **Connect** and **Speak** in the voice channel.
 
 ## Install
@@ -31,8 +31,7 @@ Files in `src/custom` are not touched when you update the bot, so the add-on sur
 ```json
 "@discordjs/voice": "^0.19.2",
 "opusscript": "^0.0.8",
-"libsodium-wrappers": "^0.8.4",
-"play-dl": "^1.9.7"
+"libsodium-wrappers": "^0.8.4"
 ```
 
 Add `"ffmpeg-static": "^5.3.0"` only if the host has no ffmpeg.
@@ -43,7 +42,7 @@ Join a voice channel, then:
 
 | Command | What it does |
 |---|---|
-| `/music play <link or words>` | Plays a SoundCloud link (tracks and playlists), a direct audio link (.mp3, .ogg and so on) or a radio stream. Words search SoundCloud. |
+| `/music play <link or words>` | Plays a YouTube or SoundCloud link (videos and playlists), a direct audio link (.mp3, .ogg and so on) or a radio stream. Words search YouTube. |
 | `/music search <words>` | Shows 5 results and lets you pick one. |
 | `/music pause`, `resume`, `skip`, `stop`, `leave` | Controls. Skip is a vote unless you are a DJ. |
 | `/music queue [page]`, `/music nowplaying` | See what is coming and what is playing. |
@@ -66,7 +65,11 @@ voice: {
   maxMinutes: 0,         // longest track in minutes, 0 = no limit
   idleLeaveSeconds: 120, // leave when the queue stays empty
   aloneLeaveSeconds: 60, // leave when everyone else left the channel
-  youtube: false,        // see the note below
+  youtube: true,         // YouTube links and searches, see the note below
+  searchSource: 'youtube', // what plain words search: 'youtube' or 'soundcloud'
+  ytdlpPath: '',         // path to yt-dlp, empty = look in PATH, then data/bin
+  ytdlpAutoDownload: true, // download yt-dlp when it is missing
+  ytdlpArgs: [],         // extra yt-dlp options, for example ['--cookies', 'data/cookies.txt']
   ttsMaxChars: 600,
   ttsCooldownSeconds: 5
 }
@@ -74,8 +77,9 @@ voice: {
 
 ## Good to know
 
-- **No keys.** SoundCloud works through `play-dl`, which fetches its own public id. TTS uses Google Translate's public web endpoint. Both are unofficial, so Google or SoundCloud can change or block them without warning. If `/tts` says Google is rate limiting, wait a minute.
-- **YouTube is off by default.** Setting `youtube: true` lets `/music play` take YouTube links and searches. It can stop working at any time and may go against YouTube's terms, so it is your choice and your risk.
+- **No keys.** TTS uses Google Translate's public web endpoint, and yt-dlp reads the sites' public pages. Both are unofficial, so Google, YouTube or SoundCloud can change or block them without warning. If `/tts` says Google is rate limiting, wait a minute.
+- **yt-dlp.** The first time you play a site link, the add-on downloads the official yt-dlp release for your system from GitHub into `data/bin`, checks it against the SHA-256 list published with that release, and refreshes it weekly (sites change often and old versions stop working). To manage it yourself, install yt-dlp, set `ytdlpPath` or put it in PATH, and set `ytdlpAutoDownload: false`. Supported: Linux (x64 and arm64), Windows, macOS.
+- **YouTube** is on by default. It can stop working whenever YouTube changes, it may ask for a login check on some videos (`ytdlpArgs` with a cookies file helps), and it may go against YouTube's terms, so it is your choice and your risk. Set `youtube: false` to turn it off.
 - Long TTS text is split into parts of about 190 characters (Google's limit per request), so messages up to `ttsMaxChars` work.
 - The bot refuses links that point to private or local addresses.
 - The bot leaves when it is alone or idle, and the queue is not saved across restarts.
@@ -89,6 +93,7 @@ Delete `src/custom/voice.js` and `src/custom/voice/`, run `node add-voice-deps.j
 | Message in the log or Discord | Fix |
 |---|---|
 | `[Voice] Add-on files are present but its packages are missing` | Step 2: run `node add-voice-deps.js`, or add the packages to `package.json`. |
+| `yt-dlp is not installed` or a download error | The host cannot reach GitHub. Upload yt-dlp yourself and set `ytdlpPath`. |
 | Silence, or ffmpeg errors | The host has no ffmpeg. Use `node add-voice-deps.js --ffmpeg`. |
 | `Could not join that voice channel` | Give the bot's role Connect and Speak, and check the channel is not full. |
 | Commands missing | Restart the bot, then press Ctrl+R in Discord. The log line `[Custom] Loaded: voice.js` should show. |

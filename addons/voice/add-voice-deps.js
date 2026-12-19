@@ -8,9 +8,10 @@ const fs = require('node:fs'); const path = require('node:path'); const { spawnS
 const file = path.join(process.cwd(), 'package.json');
 if (!fs.existsSync(file)) { console.error('Run this from the bot folder (the one that holds package.json).'); process.exit(1); }
 const pkg = JSON.parse(fs.readFileSync(file, 'utf8')); pkg.dependencies ||= {};
-const deps = { '@discordjs/voice': '^0.19.2', opusscript: '^0.0.8', 'libsodium-wrappers': '^0.8.4', 'play-dl': '^1.9.7' };
+const deps = { '@discordjs/voice': '^0.19.2', opusscript: '^0.0.8', 'libsodium-wrappers': '^0.8.4' };
 if (process.argv.includes('--ffmpeg')) deps['ffmpeg-static'] = '^5.3.0';
 const remove = process.argv.includes('--remove');
+delete pkg.dependencies['play-dl']; // older versions of this add-on used it
 for (const [k, v] of Object.entries(deps)) remove ? delete pkg.dependencies[k] : (pkg.dependencies[k] = v);
 if (remove) delete pkg.dependencies['ffmpeg-static'];
 fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
