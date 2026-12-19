@@ -259,10 +259,6 @@ async function command(interaction, client) {
   if (sub === 'disable') { if (i < 0) d.data.list.push(name); } else if (i >= 0) d.data.list.splice(i, 1);
   d.save(); return say(interaction, `✅ \`/${name}\` ${sub === 'disable' ? 'disabled' : 'enabled'}.`);
 }
-async function refresh(interaction) {
-  for (const f of ['practice', 'gstats', 'stats']) { try { require(`../stats/${f}`).clearCache?.(); } catch { /* optional */ } }
-  return say(interaction, '✅ Cached leaderboard data will be fetched fresh on the next use.');
-}
 
 // /messages and /xpadmin use the XP add-on's records
 const levels = (client, guildId, userId) => client.legacyAddons?.getLevelRecord(guildId, userId);
@@ -368,17 +364,17 @@ const commands = [
     return b; })(), role, m => isStaff(m) || m.permissions.has(P.ManageRoles)),
   c('Statistics', make('avatar', "View a user's avatar").addUserOption(o => opt(o, 'user', 'User', false)), avatar),
   c('Statistics', make('skin', 'Show the full skin of a player').addStringOption(o => opt(o, 'username', 'Minecraft username')), skin),
-  c('Statistics', make('friend', 'Show the friend list of a PikaNetwork player').addStringOption(o => opt(o, 'username', 'Minecraft username (default: your linked account)', false)), friend),
+  c('Statistics', make('friends', 'Show the friend list of a PikaNetwork player').addStringOption(o => opt(o, 'username', 'Minecraft username (default: your linked account)', false)), friend),
   c('Statistics', (() => { const b = make('snipe', 'Keep a personal list of players to snipe'); sub(b, 'add', 'Add a username', s => s.addStringOption(o => opt(o, 'username', 'Minecraft username'))); sub(b, 'remove', 'Remove a username', s => s.addStringOption(o => opt(o, 'username', 'Minecraft username'))); sub(b, 'list', 'Show your list'); return b; })(), snipe),
   c('Community', make('boosters', "Show who's boosting the server"), boosters),
   c('Community', make('setbirthday', 'Set your birthday (MM-DD, no year)').addStringOption(o => opt(o, 'date', 'e.g. 04-15')), setbirthday),
   c('Community', make('media', 'Ping the media role in the media channel').addBooleanOption(o => opt(o, 'reset', 'Clear the cooldown (staff)', false)), media),
   c('Community', (() => { const b = make('messages', 'View or manage message counts'); sub(b, 'view', "Show a user's message count", s => s.addUserOption(o => opt(o, 'user', 'User', false)));
-    const mod = (name, desc, amount) => sub(b, name, desc, s => { s.addUserOption(o => opt(o, 'user', 'User (leave empty with all)', false)); if (amount) s.addIntegerOption(o => opt(o, 'amount', 'Amount').setMinValue(0)); s.addBooleanOption(o => opt(o, 'all', 'Apply to everyone (asks for confirmation)', false)); });
+    const mod = (name, desc, amount) => sub(b, name, desc, s => { if (amount) s.addIntegerOption(o => opt(o, 'amount', 'Amount').setMinValue(0)); s.addUserOption(o => opt(o, 'user', 'User (leave empty with all)', false)); s.addBooleanOption(o => opt(o, 'all', 'Apply to everyone (asks for confirmation)', false)); });
     mod('add', 'Add to a message count (admin)', true); mod('remove', 'Remove from a message count (admin)', true); mod('set', 'Set a message count (admin)', true); mod('reset', 'Reset a message count (admin)', false); return b; })(), messages),
   c('Community', make('message-leaderboard', 'Show the top 10 members by message count'), messageBoard),
   c('Community', (() => { const b = make('xpadmin', 'Manage XP').setDefaultMemberPermissions(P.Administrator);
-    const mod = (name, desc, amount) => sub(b, name, desc, s => { s.addUserOption(o => opt(o, 'user', 'User (leave empty with all)', false)); if (amount) s.addIntegerOption(o => opt(o, 'amount', 'XP').setMinValue(0)); s.addBooleanOption(o => opt(o, 'all', 'Apply to everyone (asks for confirmation)', false)); });
+    const mod = (name, desc, amount) => sub(b, name, desc, s => { if (amount) s.addIntegerOption(o => opt(o, 'amount', 'XP').setMinValue(0)); s.addUserOption(o => opt(o, 'user', 'User (leave empty with all)', false)); s.addBooleanOption(o => opt(o, 'all', 'Apply to everyone (asks for confirmation)', false)); });
     mod('add', 'Add XP', true); mod('remove', 'Remove XP', true); mod('set', 'Set XP', true); mod('reset', 'Reset XP', false); return b; })(), xpadmin, adminOnly),
   c('Community', (() => { const b = make('signup', 'Tournament registration'); sub(b, 'register', 'Register your team (1 to 4 players)', s => { s.addStringOption(o => opt(o, 'username', 'Your Minecraft username')); for (let n = 2; n <= 4; n++) { s.addUserOption(o => opt(o, `member${n}`, `Player ${n} (optional)`, false)); s.addStringOption(o => opt(o, `username${n}`, `Player ${n} Minecraft username`, false)); } });
     sub(b, 'list', 'List registrations (staff)'); sub(b, 'remove', "Remove a user's team (staff)", s => s.addUserOption(o => opt(o, 'user', 'Any team member')));
@@ -386,7 +382,6 @@ const commands = [
     (i, client) => (['register'].includes(i.options.getSubcommand()) || isStaff(i.member)) ? signup(i, client) : fail(i, 'Staff only.')),
   c('Infrastructure', (() => { const b = make('command', 'Manage which bot commands are available').setDefaultMemberPermissions(P.Administrator);
     sub(b, 'disable', 'Disable a command', s => s.addStringOption(o => opt(o, 'name', 'Command name'))); sub(b, 'enable', 'Re-enable a command', s => s.addStringOption(o => opt(o, 'name', 'Command name'))); sub(b, 'list', 'List disabled commands'); return b; })(), command, adminOnly),
-  c('Infrastructure', make('refresh', 'Force-refresh cached leaderboard data'), refresh, staffOnly),
   c('Infrastructure', make('credits', 'Credits and acknowledgements'), credits),
   c('Infrastructure', make('dashboard', 'Get the link to the web dashboard'), dashboard, adminOnly),
   c('Statistics', make('pikanetwork', 'PikaNetwork links').addStringOption(o => opt(o, 'topic', 'Topic').addChoices(...Object.entries(LINKS).map(([v, [n]]) => ({ name: n, value: v })))), pikanetwork)

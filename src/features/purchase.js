@@ -52,46 +52,55 @@ function shopCard(it, d) {
   if (d.guild?.coins != null) lines.push('', `_${balance(d.guild)}_`);
   return embed(it.name, lines.filter(l => l !== undefined).join('\n') + staleNote(d));
 }
-function listCard(d) {
+function listCard(d, kind) {
   const g = d.guild || {}; const stats = ['### 📊 Statistics'];
   if (g.level != null) stats.push(`> **Guild level:** \`${g.level}\``);
   if (g.points != null) stats.push(`> **Guild Points:** \`${n(g.points)}\``, `> **Guild Coins:** \`${n(g.coins)}${g.coinCap ? '/' + n(g.coinCap) : ''}\``);
-  if (d.shop?.tier) stats.push(`> **Shop tier:** \`${d.shop.tier}\``);
-  const owned = d.tree.perks.filter(p => !p.locked);
-  const tree = owned.map((p, i) => `**${i + 1}.** \`${p.name}\` — ${p.maxed ? 'Max' : `Lv ${p.level}/${p.max}`}`);
-  const shop = d.shop.items.filter(i => i.unlocked).map((i, k) => `**${k + 1}.** \`${i.name}\``);
-  const out = [stats.join('\n'), `**Guild Tree upgrades (${owned.length}/${d.tree.perks.length})**\n${tree.join('\n') || 'None yet.'}`, `**Guild Shop items owned (${shop.length})**\n${shop.join('\n') || 'None yet.'}`];
-  const locked = d.tree.milestones.filter(m => !m.unlocked).map(m => `Milestone ${m.milestone}: ${m.bonus}`);
-  if (locked.length) out.push(`**Milestones still locked**\n${locked.join('\n')}`);
-  return embed('Guild Purchases', out.join('\n\n').slice(0, 3900) + staleNote(d));
+  let title, body;
+  if (kind === 'guildtree') {
+    title = 'Guild Tree';
+    body = d.tree.perks.map((p, i) => `**${i + 1}.** \`${p.name}\` — ${p.locked ? 'Locked' : p.maxed ? 'Max' : `Lv ${p.level}/${p.max}`}`).join('\n');
+    const locked = d.tree.milestones.filter(m => !m.unlocked).map(m => `Milestone ${m.milestone}: ${m.bonus}`);
+    if (locked.length) body += `\n\n**Milestones still locked**\n${locked.join('\n')}`;
+  } else if (kind === 'guildshop') {
+    title = 'Guild Shop'; if (d.shop?.tier) stats.push(`> **Shop tier:** \`${d.shop.tier}\``);
+    body = d.shop.items.map((i, k) => `**${k + 1}.** \`${i.name}\` — ${i.unlocked ? 'Owned' : n(i.coins) + ' coins'}`).join('\n');
+  } else {
+    title = 'Guild Alchemist';
+    body = d.alchemist.map((i, k) => `**${k + 1}.** \`${i.name}\` — ${i.trade}`).join('\n');
+  }
+  return embed(title, (stats.join('\n') + '\n\n' + (body || 'Nothing found.')).slice(0, 3900) + staleNote(d));
 }
 
 async function execute(interaction) {
-  const sub = interaction.options.getSubcommand();
+  const kind = interaction.commandName; // guildtree | guildshop | guildalchemist
   let d;
   try { d = await load(interaction); }
   catch (error) { return (interaction.deferred ? interaction.editReply({ content: `❌ ${error.message}` }) : interaction.reply({ content: `❌ ${error.message}`, flags: 64 })); }
-  if (sub === 'list') return interaction.editReply({ embeds: [listCard(d)] });
-  if (sub === 'tree') {
-    const p = find(d.tree.perks, interaction.options.getString('upgrade'));
+  const text = interaction.options.getString('name');
+  if (!text) return interaction.editReply({ embeds: [listCard(d, kind)] });
+  if (kind === 'guildtree') {
+    const p = find(d.tree.perks, text);
     return p ? interaction.editReply({ embeds: [perkCard(p, d)] }) : interaction.editReply({ content: '❌ No tree upgrade with that name.' });
   }
-  const it = find([...d.shop.items, ...d.alchemist], interaction.options.getString('item'));
-  return it ? interaction.editReply({ embeds: [shopCard(it, d)] }) : interaction.editReply({ content: '❌ No shop item with that name.' });
+  const it = find(kind === 'guildshop' ? d.shop.items : d.alchemist, text);
+  return it ? interaction.editReply({ embeds: [shopCard(it, d)] }) : interaction.editReply({ content: '❌ No item with that name.' });
 }
 
 async function autocomplete(interaction) {
-  const d = purchase.cached(); const focused = interaction.options.getFocused(true); const q = String(focused.value || '').toLowerCase();
-  const names = interaction.options.getSubcommand() === 'tree'
-    ? (d ? d.tree.perks.map(p => p.name) : KNOWN_PERKS)
-    : (d ? [...d.shop.items, ...d.alchemist].map(i => i.name) : KNOWN_SHOP);
+  const d = purchase.cached(); const q = String(interaction.options.getFocused() || '').toLowerCase(); const k = interaction.commandName;
+  const names = k === 'guildtree' ? (d ? d.tree.perks.map(p => p.name) : KNOWN_PERKS)
+    : k === 'guildshop' ? (d ? d.shop.items.map(i => i.name) : KNOWN_SHOP.filter(x => x !== 'Guild Experience Trade'))
+    : (d ? d.alchemist.map(i => i.name) : ['Guild Experience Trade']);
   await interaction.respond(names.filter(x => x.toLowerCase().includes(q)).slice(0, 25).map(x => ({ name: x.slice(0, 100), value: x.slice(0, 100) }))).catch(() => {});
 }
 
-const refresh = o => o.addBooleanOption(b => b.setName('refresh').setDescription('Read the in-game menu again instead of using saved data').setRequired(false));
-const data = new SlashCommandBuilder().setName('purchase').setDescription('Guild purchase info (tree, shop, list)').setDefaultMemberPermissions(P.ManageGuild)
-  .addSubcommand(s => refresh(s.setName('tree').setDescription('Show one guild tree upgrade').addStringOption(o => o.setName('upgrade').setDescription('Upgrade name').setRequired(true).setAutocomplete(true))))
-  .addSubcommand(s => refresh(s.setName('shop').setDescription('Show one guild shop or alchemist item').addStringOption(o => o.setName('item').setDescription('Item name').setRequired(true).setAutocomplete(true))))
-  .addSubcommand(s => refresh(s.setName('list').setDescription('List every unlocked upgrade and shop item')));
-
-module.exports = { commands: [{ category: 'Minecraft Guild', data, execute, autocomplete, can: m => m.permissions.has(P.ManageGuild) || isStaff(m) }] };
+const build = (name, desc, what) => new SlashCommandBuilder().setName(name).setDescription(desc).setDefaultMemberPermissions(P.ManageGuild)
+  .addStringOption(o => o.setName('name').setDescription(`${what} (leave empty to list them all)`).setRequired(false).setAutocomplete(true))
+  .addBooleanOption(b => b.setName('refresh').setDescription('Read the in-game menu again instead of using saved data').setRequired(false));
+const can = m => m.permissions.has(P.ManageGuild) || isStaff(m);
+module.exports = { commands: [
+  { category: 'Minecraft Guild', data: build('guildtree', 'Guild Tree upgrades: show one, or list them all', 'Upgrade name'), execute, autocomplete, can },
+  { category: 'Minecraft Guild', data: build('guildshop', 'Guild Shop items: show one, or list them all', 'Item name'), execute, autocomplete, can },
+  { category: 'Minecraft Guild', data: build('guildalchemist', 'Guild Alchemist trades: show one, or list them all', 'Trade name'), execute, autocomplete, can },
+] };
