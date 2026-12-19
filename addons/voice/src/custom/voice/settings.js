@@ -12,7 +12,16 @@ const DEFAULTS = {
   youtube: true,         // YouTube links and searches. Depends on your audio server; YouTube may ask for a login check on some IPs
   searchSource: 'youtube', // what plain words search: 'youtube' or 'soundcloud'
   lavalink: { host: '127.0.0.1', port: 2333, password: 'youshallnotpass', secure: false }, // your Lavalink v4 or NodeLink v3 server
-  nodes: [],             // optional extra audio servers, tried in order if one fails: [{ host, port, password, secure }, ...]
+  nodes: [
+    { host: 'lavalink.nazha.online',        port: 443,  password: 'nazhafreelava',                  secure: true  },
+    { host: 'lavalink-v4.triniumhost.com',  port: 443,  password: 'free',                           secure: true  },
+    { host: 'lavalinkv4.serenetia.com',     port: 443,  password: 'https://dsc.gg/ajidevserver',    secure: true  },
+    { host: 'lava-v4.millohost.my.id',      port: 443,  password: 'https://discord.gg/mjS5J2K3ep',  secure: true  },
+    { host: 'lava4.millohost.my.id',        port: 443,  password: 'https://discord.gg/mjS5J2K3ep',  secure: true  },
+    { host: 'free-lava.heavencloud.in',     port: 4000, password: 'heavencloud.in',                 secure: false },
+    { host: 'lavalink.jirayu.net',          port: 443,  password: 'youshallnotpass',                secure: true  },
+  ], // free public audio servers, tried in order if one fails. Replace with your own in config.js
+
   ttsMaxChars: 600,
   ttsCooldownSeconds: 5
 };
