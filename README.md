@@ -51,11 +51,9 @@ Turn on Developer Mode in Discord, then right-click to copy IDs.
 
 | Setting | What to put |
 |---|---|
-| `minecraft.username` | The bot's Minecraft name |
 | `discord.clientId`, `discord.guildId` | Application ID and server ID |
 | `discord.*ChannelId` | Channels for chat bridge, logs, welcome and so on |
 | `discord.accessRoleId` | **Moderator role**: members with it can use moderation and staff commands |
-| `guild.owner` | Minecraft name of your guild's owner. The guild name is read from PikaNetwork |
 | `guild.commandRoleId`, `guild.memberRoleId` | Guild staff role and guild member role |
 | `link.rankRoles` | PikaNetwork rank → Discord role |
 | `staff.rankRoleIds` | Staff roles, **lowest first** |
@@ -71,7 +69,9 @@ Log channels for `staff` and `guildBan` are optional. When blank, `guild.logChan
 |---|---|---|
 | `DISCORD_TOKEN` | Yes | Bot token |
 | `PIKA_API_KEY` | Yes | Stats, ranks and recaps |
+| `MC_USERNAME` | Yes | The bot's Minecraft name (its in-game name) |
 | `MC_LOGIN_PASSWORD` | If used | In-game `/login` password |
+| `GUILD_OWNER` | Yes | Minecraft name of your Pika guild's owner. The guild itself is read from PikaNetwork |
 | `PANEL_TOKEN` | For the dashboard | Links the bot to the website |
 
 ## 5. Run on a VPS
@@ -150,7 +150,7 @@ Put your own features in `src/custom/` (copy `_example.js`). They load automatic
 | "You do not have permission" | Set `discord.accessRoleId` (the Moderator role) and give yourself that role |
 | Roles are not given | Move the bot's role higher and grant Manage Roles |
 | Stats fail | Check `PIKA_API_KEY` |
-| Minecraft keeps disconnecting | Check username, `auth`, `version` and `MC_LOGIN_PASSWORD` |
+| Minecraft keeps disconnecting | Check `MC_USERNAME`, `auth`, `version` and `MC_LOGIN_PASSWORD` |
 | Dashboard shows offline | Check `PANEL_TOKEN` and restart |
 | Counters are slow | They update every 10 minutes (Discord limits channel renames) |
 

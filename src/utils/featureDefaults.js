@@ -9,5 +9,14 @@ module.exports = {
   trap: { enabled: false, channelId: '', action: 'softban', logChannelId: '', message: 'Do not post in this channel. Anyone who does is removed automatically.' },
   community: { reportChannelId: '', bugChannelId: '', suggestChannelId: '', birthdayChannelId: '' },
   counting: { enabled: true, channelId: '', resetOnMistake: false },
+  voice: { enabled: true, searchSource: 'youtube', nodes: [
+      { host: 'lavalink.nazha.online',        port: 443,  password: 'nazhafreelava',                  secure: true  },
+      { host: 'lavalink-v4.triniumhost.com',  port: 443,  password: 'free',                           secure: true  },
+      { host: 'lavalinkv4.serenetia.com',     port: 443,  password: 'https://dsc.gg/ajidevserver',    secure: true  },
+      { host: 'lava-v4.millohost.my.id',      port: 443,  password: 'https://discord.gg/mjS5J2K3ep',  secure: true  },
+      { host: 'lava4.millohost.my.id',        port: 443,  password: 'https://discord.gg/mjS5J2K3ep',  secure: true  },
+      { host: 'free-lava.heavencloud.in',     port: 4000, password: 'heavencloud.in',                 secure: false },
+      { host: 'lavalink.jirayu.net',          port: 443,  password: 'youshallnotpass',                secure: true  },
+    ] },
   counters: { memberChannelId: '', onlineChannelId: '', memberName: '👥 Members: {count}', onlineName: '🟢 Online: {count}' }
 };
