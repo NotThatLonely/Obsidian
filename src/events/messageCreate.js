@@ -5,6 +5,8 @@ const community = require('../features/community');
 module.exports = {
   name: 'messageCreate',
   async execute(client, message) {
+    // Sticky first: it must also react to other bots' messages, counting-channel messages and anything else that lands in the channel.
+    if (message.guild && message.author.id !== client.user.id) community.onMessageSticky(message);
     if (message.author.bot || !message.guild) return;
 
     // Trap channel first, then AutoMod/XP, once. The promise is shared synchronously so the
@@ -17,7 +19,6 @@ module.exports = {
     if (await require('../features/counting').handle(message)) return;
 
     await community.onMessageAfk(message).catch(error => console.warn('[AFK]', error.message));
-    community.onMessageSticky(message);
 
     const prefix = process.env.PREFIX || config.bot?.prefix || '!';
     if (!message.content.startsWith(prefix)) return;

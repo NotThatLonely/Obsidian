@@ -2,7 +2,11 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+require('dotenv').config();
 const configModule = require('../../config');
+// Values set in .env always win over config.js and the panel (the Minecraft name and guild owner live in .env).
+const ENV_FIRST = ['MC_USERNAME', 'GUILD_OWNER'];
+const fromEnv = Object.fromEntries(ENV_FIRST.filter(k => String(process.env[k] || '').trim()).map(k => [k, process.env[k].trim()]));
 const OVERRIDES_PATH = path.join(__dirname, '..', '..', 'data', 'config-overrides.json');
 
 function clone(value) { return JSON.parse(JSON.stringify(value)); }
@@ -132,6 +136,7 @@ function applyEnvironment() {
     LOG_BANS: c.logging.bans, LOG_VOICE: c.logging.voice, LOG_ROLE_UPDATE: c.logging.roleUpdate,
   };
   for (const [key, value] of Object.entries(map)) {
+    if (key in fromEnv) { process.env[key] = fromEnv[key]; continue; }
     if (value !== undefined && value !== null && String(value) !== '') process.env[key] = String(value);
     else delete process.env[key];
   }

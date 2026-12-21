@@ -13,7 +13,7 @@ const guildContribution = require('../minecraft/guildcontribution');
 
 const HOST = startupConfig.minecraft.host;
 const PORT = Number(startupConfig.minecraft.port || 25565);
-const USERNAME = startupConfig.minecraft.username;
+const USERNAME = String(process.env.MC_USERNAME || startupConfig.minecraft.username || '').trim();
 const PASSWORD = process.env.MC_LOGIN_PASSWORD || '';
 const AUTO_RECONNECT = startupConfig.minecraft.autoReconnect === true;
 const RECONNECT_DELAY = Number(startupConfig.minecraft.reconnectDelayMs || 5000);
@@ -101,6 +101,7 @@ function scheduleLobbyRefresh() {
 }
 
 function startBot() {
+  if (!USERNAME) { console.error('❌ MC_USERNAME is not set. Put the bot\'s Minecraft name in .env (MC_USERNAME=...). Minecraft login skipped.'); return; }
   if (shuttingDown) return;
   clearInterval(lobbyRefreshTimer);
   lobbyRefreshTimer = null;

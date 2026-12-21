@@ -127,17 +127,22 @@ async function sticky(interaction) {
   return say(interaction, '✅ Sticky set.');
 }
 
+// Re-post once the channel goes quiet for 2 seconds, or after 8 seconds at most in a busy channel.
 function onMessageSticky(message) {
   const db = store('sticky');
-  if (!db.data[message.channelId] || stickyTimers.has(message.channelId)) return;
-  stickyTimers.set(message.channelId, setTimeout(async () => {
-    stickyTimers.delete(message.channelId);
-    const entry = db.data[message.channelId];
-    if (!entry) return;
-    await message.channel.messages.delete(entry.messageId).catch(() => {});
-    const sent = await message.channel.send({ content: `📌 ${entry.text}`, allowedMentions: { parse: [] } }).catch(() => null);
+  const id = message.channelId; if (!db.data[id]) return;
+  const run = stickyTimers.get(id) || { first: Date.now(), timer: null };
+  clearTimeout(run.timer);
+  const wait = Math.max(0, Math.min(2000, 8000 - (Date.now() - run.first)));
+  run.timer = setTimeout(async () => {
+    stickyTimers.delete(id);
+    const entry = db.data[id]; if (!entry) return;
+    const channel = message.channel;
+    if (entry.messageId) await channel.messages.delete(entry.messageId).catch(() => {});
+    const sent = await channel.send({ content: `📌 ${entry.text}`, allowedMentions: { parse: [] } }).catch(error => { console.warn(`[Sticky] Could not post in #${channel.name}: ${error.message}`); return null; });
     if (sent) { entry.messageId = sent.id; db.save(); }
-  }, 5000));
+  }, wait);
+  stickyTimers.set(id, run);
 }
 
 async function announce(interaction) {

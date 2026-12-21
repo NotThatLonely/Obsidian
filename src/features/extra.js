@@ -236,19 +236,6 @@ async function runBirthdays(client) {
   const ch = await client.channels.fetch(c).catch(() => null);
   await ch?.send({ content: `🎉 Happy birthday ${people.join(', ')}!`, allowedMentions: { users: people.map(p => p.replace(/\D/g, '')) } }).catch(() => {});
 }
-async function media(interaction) {
-  const c = cfg().community || {}; const roleId = c.mediaRoleId; const chId = c.mediaChannelId;
-  if (!roleId || !chId) return fail(interaction, 'Ask an admin to set community.mediaRoleId and community.mediaChannelId in config.js.');
-  const st = store('media'); const staff = admin(interaction.member) || isStaff(interaction.member);
-  if (interaction.options.getBoolean('reset')) { if (!staff) return fail(interaction, 'Staff only.'); st.data.last = 0; st.save(); return say(interaction, '✅ Media ping cooldown cleared.'); }
-  if (!staff && !interaction.member.roles.cache.has(roleId)) return fail(interaction, 'You need the media role.');
-  const wait = (c.mediaCooldownMinutes || 60) * 60_000 - (Date.now() - (st.data.last || 0));
-  if (wait > 0 && !staff) return fail(interaction, `Try again <t:${Math.floor((Date.now() + wait) / 1000)}:R>.`);
-  const ch = await interaction.client.channels.fetch(chId).catch(() => null);
-  if (!ch) return fail(interaction, 'Media channel not found.');
-  await ch.send({ content: `<@&${roleId}> new media from ${interaction.user}!`, allowedMentions: { roles: [roleId] } });
-  st.data.last = Date.now(); st.save(); return say(interaction, '✅ Pinged the media role.');
-}
 const credits = i => pub(i, { embeds: [embed('Credits', 'Obsidian is made with ❤️ by **NotThatLonely**.\n[obsidian-bot.pages.dev](https://obsidian-bot.pages.dev) · [GitHub](https://github.com/NotThatLonely/Obsidian)\nInspired by Tryh4rds. PikaNetwork data comes from the public PikaNetwork API.')] });
 const dashboard = i => say(i, '', { embeds: [embed('Dashboard', 'Manage this bot at https://obsidian-bot.pages.dev/app')] });
 const LINKS = { main: ['Website', 'https://pika-network.net'], stats: ['Stats', 'https://stats.pika-network.net'], bans: ['Ban list', 'https://pika-network.net/bans'], store: ['Store', 'https://store.pika-network.net'] };
@@ -393,7 +380,6 @@ const commands = [
   c('Minecraft', make('punishments', 'Show a player\'s PikaNetwork bans and mutes').addStringOption(o => opt(o, 'username', 'Minecraft username')), punishments),
   c('Community', make('boosters', "Show who's boosting the server"), boosters),
   c('Community', make('setbirthday', 'Set your birthday (MM-DD, no year)').addStringOption(o => opt(o, 'date', 'e.g. 04-15')), setbirthday),
-  c('Community', make('media', 'Ping the media role in the media channel').addBooleanOption(o => opt(o, 'reset', 'Clear the cooldown (staff)', false)), media),
   c('Community', (() => { const b = make('messages', 'View or manage message counts'); sub(b, 'view', "Show a user's message count", s => s.addUserOption(o => opt(o, 'user', 'User', false)));
     const mod = (name, desc, amount) => sub(b, name, desc, s => { if (amount) s.addIntegerOption(o => opt(o, 'amount', 'Amount').setMinValue(0)); s.addUserOption(o => opt(o, 'user', 'User (leave empty with all)', false)); s.addBooleanOption(o => opt(o, 'all', 'Apply to everyone (asks for confirmation)', false)); });
     mod('add', 'Add to a message count (admin)', true); mod('remove', 'Remove from a message count (admin)', true); mod('set', 'Set a message count (admin)', true); mod('reset', 'Reset a message count (admin)', false); return b; })(), messages),

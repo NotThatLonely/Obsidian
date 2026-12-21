@@ -6,7 +6,7 @@
  * Keep ordinary settings here, not in .env. This file intentionally contains
  * no Discord token, Minecraft password, or dashboard password.
  *
- * minecraft.host/port/username: account and server connection details.
+ * minecraft.host/port: server connection. The bot account name and password go in .env (MC_USERNAME, MC_LOGIN_PASSWORD).
  * minecraft.auth/version: Mineflayer authentication mode and protocol version.
  * minecraft.autoReconnect/reconnectDelayMs/debugChat: connection behavior.
  * minecraft.lobbySelector: after login, send /server bedwars, open /lobbyselector
@@ -30,7 +30,6 @@ module.exports = {
   "minecraft": {
     "host": "play.pika-network.net",
     "port": 25565,
-    "username": "YOUR_MINECRAFT_BOT_USERNAME",
     "auth": "offline",
     "version": "1.8.9",
     "autoReconnect": true,
@@ -90,7 +89,6 @@ module.exports = {
     "guildMemberCheckIntervalMs": 60000
   },
   "guild": {
-    "owner": "YOUR_GUILD_OWNER_USERNAME",
     "commandRoleId": "", // role allowed to run /guild invite, kick, accept, remove
     "memberRoleId": "", // role given to members of your Pika guild
     "removeRoleId": "", // role given to people who left or were removed
@@ -194,9 +192,6 @@ module.exports = {
   "community": {
     "reportChannelId": "",
     "birthdayChannelId": "",
-    "mediaRoleId": "",
-    "mediaChannelId": "",
-    "mediaCooldownMinutes": 60,
     "bugChannelId": "",
     "suggestChannelId": ""
   },
